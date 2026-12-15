@@ -15,11 +15,11 @@ Exports under Apple's real names (`CGRectUnion`, `CGContextFillRect`, ...), Appl
 
 | file | what | functions |
 |---|---|---|
-| `CGGeometry.c` | CGPoint, CGSize, CGRect (all the `CGRect*` functions, the null/infinite rects) | 29 + 5 data symbols |
+| `CGGeometry.c` | CGPoint, CGSize, CGRect (all the `CGRect*` functions, the null/infinite rects) | 24 + 5 data symbols |
 | `CGAffineTransform.c` | the 16 functions of CGAffineTransform.h except the macOS 13 decomposition pair | 14 |
-| `CGColorSpace.c`, `CGColor.c` | DeviceRGB/Gray/CMYK, 9 named spaces (components, model, name; **no ICC data, no conversion between spaces**), CGColor create/copy/compare/components | 20 |
-| `CGPath.c` | CGPath and CGMutablePath: move/line/quad/curve/close, rect, ellipse, rounded rect, arc, lines, add path, bounding boxes, apply | 28 (of 46) |
-| `CGBitmapContext.c` | 8 bits per component bitmap contexts (RGB premultiplied/skip, first/last, 32 little/big; gray), `FillRect`, `ClearRect`, `ClipToRect` (rectangular clips), CTM calls, gstate stack, alpha, copy blend | 28 (of 127 CGContext functions) |
+| `CGColorSpace.c`, `CGColor.c` | DeviceRGB/Gray/CMYK, 9 named spaces (components, model, name; **no ICC data, no conversion between spaces**), CGColor create/copy/compare/components | 23 (10 + 13) |
+| `CGPath.c` | CGPath and CGMutablePath: move/line/quad/curve/close, rect, ellipse, rounded rect, arc, lines, add path, bounding boxes, apply | 26 (of 46) |
+| `CGBitmapContext.c` | 8 bits per component bitmap contexts (RGB premultiplied/skip, first/last, 32 little/big; gray), `FillRect`, `ClearRect`, `ClipToRect` (rectangular clips), CTM calls, gstate stack, alpha, copy blend | 25 (7 of 13 bitmap, 18 of 127 CGContext functions) |
 
 Not in the slice: PDF, images (CGImage, CGDataProvider), gradients, shadings, layers, fonts and text, stroking and filling arbitrary paths (no rasteriser yet: the Onyx2D sources are the candidate), displays, events, colour management (ICC), 16-bit and float bitmaps.  `tools/inventory.py` prints the exact list per header on a Mac (artifact `inventory.txt` of the CI run).
 
