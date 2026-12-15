@@ -54,22 +54,19 @@ PCG_EXPORT void PCG(CGPathMoveToPoint)(pcg_path_ref p, const pcg_affine *m, pcg_
 PCG_EXPORT void PCG(CGPathAddLineToPoint)(pcg_path_ref p, const pcg_affine *m, pcg_float x, pcg_float y) {
     PCG_CALL();
     pcg_point q = tx(m, x, y);
-    if (!p->hascur) { put(p, EL_MOVE, &q, 1); p->start = q; }
-    else if (p->n && p->type[p->n - 1] == EL_CLOSE) put(p, EL_MOVE, &p->start, 1);
+    if (!p->hascur) return; /* measured: no current point, the call is ignored */
     put(p, EL_LINE, &q, 1); p->cur = q; p->hascur = true;
 }
 PCG_EXPORT void PCG(CGPathAddQuadCurveToPoint)(pcg_path_ref p, const pcg_affine *m, pcg_float cx, pcg_float cy, pcg_float x, pcg_float y) {
     PCG_CALL();
     pcg_point q[2] = {tx(m, cx, cy), tx(m, x, y)};
-    if (!p->hascur) { put(p, EL_MOVE, &q[0], 1); p->start = q[0]; }
-    else if (p->n && p->type[p->n - 1] == EL_CLOSE) put(p, EL_MOVE, &p->start, 1);
+    if (!p->hascur) return;
     put(p, EL_QUAD, q, 2); p->cur = q[1]; p->hascur = true;
 }
 PCG_EXPORT void PCG(CGPathAddCurveToPoint)(pcg_path_ref p, const pcg_affine *m, pcg_float c1x, pcg_float c1y, pcg_float c2x, pcg_float c2y, pcg_float x, pcg_float y) {
     PCG_CALL();
     pcg_point q[3] = {tx(m, c1x, c1y), tx(m, c2x, c2y), tx(m, x, y)};
-    if (!p->hascur) { put(p, EL_MOVE, &q[0], 1); p->start = q[0]; }
-    else if (p->n && p->type[p->n - 1] == EL_CLOSE) put(p, EL_MOVE, &p->start, 1);
+    if (!p->hascur) return;
     put(p, EL_CURVE, q, 3); p->cur = q[2]; p->hascur = true;
 }
 PCG_EXPORT void PCG(CGPathCloseSubpath)(pcg_path_ref p) {
@@ -92,11 +89,13 @@ PCG_EXPORT void PCG(CGPathAddLines)(pcg_path_ref p, const pcg_affine *m, const p
     PCG(CGPathMoveToPoint)(p, m, pts[0].x, pts[0].y);
     for (size_t i = 1; i < n; i++) PCG(CGPathAddLineToPoint)(p, m, pts[i].x, pts[i].y);
 }
-#define KAPPA 0.55228474983079339840
+#define KAPPA 0.5522847498 /* Apple's constant, from the measured control points */
 PCG_EXPORT void PCG(CGPathAddEllipseInRect)(pcg_path_ref p, const pcg_affine *m, pcg_rect r) {
     PCG_CALL();
-    pcg_float x0 = PCG(CGRectGetMinX)(r), y0 = PCG(CGRectGetMinY)(r), x1 = PCG(CGRectGetMaxX)(r), y1 = PCG(CGRectGetMaxY)(r);
-    pcg_float mx = (x0 + x1) / 2, my = (y0 + y1) / 2, rx = (x1 - x0) / 2, ry = (y1 - y0) / 2;
+    r = PCG(CGRectStandardize)(r);
+    /* Apple: centre = origin + size/2, edges = centre -/+ radius (measured: the last bits differ otherwise) */
+    pcg_float rx = r.size.width * 0.5, ry = r.size.height * 0.5, mx = r.origin.x + rx, my = r.origin.y + ry;
+    pcg_float x0 = mx - rx, x1 = mx + rx, y0 = my - ry, y1 = my + ry;
     PCG(CGPathMoveToPoint)(p, m, x1, my);
     PCG(CGPathAddCurveToPoint)(p, m, x1, my + ry * KAPPA, mx + rx * KAPPA, y1, mx, y1);
     PCG(CGPathAddCurveToPoint)(p, m, mx - rx * KAPPA, y1, x0, my + ry * KAPPA, x0, my);
@@ -104,40 +103,48 @@ PCG_EXPORT void PCG(CGPathAddEllipseInRect)(pcg_path_ref p, const pcg_affine *m,
     PCG(CGPathAddCurveToPoint)(p, m, mx + rx * KAPPA, y0, x1, my - ry * KAPPA, x1, my);
     PCG(CGPathCloseSubpath)(p);
 }
+/* Apple starts at (maxX, midY), goes up the right side and round anticlockwise (measured).  Its corner points carry
+ * rounding noise of about 1e-16 (they come from a different construction); ours are exact, so rounded rects agree
+ * with Apple's only to that noise. */
 PCG_EXPORT void PCG(CGPathAddRoundedRect)(pcg_path_ref p, const pcg_affine *m, pcg_rect r, pcg_float cw, pcg_float ch) {
     PCG_CALL();
-    pcg_float x0 = PCG(CGRectGetMinX)(r), y0 = PCG(CGRectGetMinY)(r), x1 = PCG(CGRectGetMaxX)(r), y1 = PCG(CGRectGetMaxY)(r);
-    if (cw > (x1 - x0) / 2) cw = (x1 - x0) / 2;
-    if (ch > (y1 - y0) / 2) ch = (y1 - y0) / 2;
-    pcg_float kx = cw * KAPPA, ky = ch * KAPPA;
-    PCG(CGPathMoveToPoint)(p, m, x0 + cw, y0);
-    PCG(CGPathAddLineToPoint)(p, m, x1 - cw, y0);
-    PCG(CGPathAddCurveToPoint)(p, m, x1 - cw + kx, y0, x1, y0 + ch - ky, x1, y0 + ch);
+    pcg_float x0 = r.origin.x, y0 = r.origin.y, x1 = r.origin.x + r.size.width, y1 = r.origin.y + r.size.height;
+    if (r.size.width < 0 || r.size.height < 0) { r = PCG(CGRectStandardize)(r); x0 = r.origin.x; y0 = r.origin.y; x1 = x0 + r.size.width; y1 = y0 + r.size.height; }
+    if (cw > r.size.width * 0.5) cw = r.size.width * 0.5;
+    if (ch > r.size.height * 0.5) ch = r.size.height * 0.5;
+    if (cw <= 0 || ch <= 0) { PCG(CGPathAddRect)(p, m, r); return; }
+    pcg_float my = y0 + r.size.height * 0.5, kx = cw * KAPPA, ky = ch * KAPPA;
+    PCG(CGPathMoveToPoint)(p, m, x1, my);
     PCG(CGPathAddLineToPoint)(p, m, x1, y1 - ch);
     PCG(CGPathAddCurveToPoint)(p, m, x1, y1 - ch + ky, x1 - cw + kx, y1, x1 - cw, y1);
     PCG(CGPathAddLineToPoint)(p, m, x0 + cw, y1);
     PCG(CGPathAddCurveToPoint)(p, m, x0 + cw - kx, y1, x0, y1 - ch + ky, x0, y1 - ch);
     PCG(CGPathAddLineToPoint)(p, m, x0, y0 + ch);
     PCG(CGPathAddCurveToPoint)(p, m, x0, y0 + ch - ky, x0 + cw - kx, y0, x0 + cw, y0);
+    PCG(CGPathAddLineToPoint)(p, m, x1 - cw, y0);
+    PCG(CGPathAddCurveToPoint)(p, m, x1 - cw + kx, y0, x1, y0 + ch - ky, x1, y0 + ch);
     PCG(CGPathCloseSubpath)(p);
 }
+/* Arc: split into pieces of at most 90 degrees, a cubic each with k = 4/3 tan(d/4).  Sweep rules measured:
+ * counter-clockwise adds 2 pi when negative, clockwise subtracts 2 pi when positive, a sweep of a full turn or more
+ * is kept (two turns give eight curves), a zero sweep adds only the start point.  The last point uses the given end angle. */
 PCG_EXPORT void PCG(CGPathAddArc)(pcg_path_ref p, const pcg_affine *m, pcg_float x, pcg_float y, pcg_float r, pcg_float a0, pcg_float a1, bool cw) {
     PCG_CALL();
-    pcg_float sweep = a1 - a0;
-    if (cw) { while (sweep > 0) sweep -= 2 * M_PI; } else { while (sweep < 0) sweep += 2 * M_PI; }
-    if (sweep > 2 * M_PI) sweep = 2 * M_PI;
-    if (sweep < -2 * M_PI) sweep = -2 * M_PI;
+    pcg_float sweep = a1 - a0, tau = 2 * M_PI;
+    /* a clockwise full turn is a circle on an empty path and nothing after an existing point (measured) */
+    if (cw) { if (sweep > 0) sweep = (sweep >= tau && !p->hascur) ? -sweep : sweep - tau; }
+    else { while (sweep < 0) sweep += tau; }
+    pcg_point st = {x + r * cos(a0), y + r * sin(a0)};
+    if (p->hascur) PCG(CGPathAddLineToPoint)(p, m, st.x, st.y); else PCG(CGPathMoveToPoint)(p, m, st.x, st.y);
+    if (sweep == 0) return;
     int nseg = (int)ceil(fabs(sweep) / (M_PI / 2) - 1e-12);
     if (nseg < 1) nseg = 1;
     pcg_float d = sweep / nseg, k = 4.0 / 3.0 * tan(d / 4);
-    pcg_float s = a0;
-    pcg_point st = {x + r * cos(s), y + r * sin(s)};
-    if (p->hascur) PCG(CGPathAddLineToPoint)(p, m, st.x, st.y); else PCG(CGPathMoveToPoint)(p, m, st.x, st.y);
+    if (fabs(fabs(d) - M_PI / 2) < 1e-12) k = 0.5522847498 * (d < 0 ? -1 : 1); /* Apple's constant for a quarter turn */
     for (int i = 0; i < nseg; i++) {
-        pcg_float e = s + d;
+        pcg_float s = a0 + i * d, e = i == nseg - 1 ? a1 : a0 + (i + 1) * d;
         pcg_float c0 = cos(s), s0 = sin(s), c1 = cos(e), s1 = sin(e);
         PCG(CGPathAddCurveToPoint)(p, m, x + r * (c0 - k * s0), y + r * (s0 + k * c0), x + r * (c1 + k * s1), y + r * (s1 - k * c1), x + r * c1, y + r * s1);
-        s = e;
     }
 }
 PCG_EXPORT void PCG(CGPathAddPath)(pcg_path_ref p, const pcg_affine *m, pcg_path_ref s) {

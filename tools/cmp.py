@@ -19,6 +19,15 @@ def ulps(a, b):
     if ix < 0: ix = -(1 << 63) - ix
     if iy < 0: iy = -(1 << 63) - iy
     return abs(ix - iy)
+def near(a, b, eps):
+    fa, fb = a.split(), b.split()
+    if len(fa) != len(fb): return False
+    for p, q in zip(fa, fb):
+        if p == q: continue
+        try: x, y = float.fromhex(p), float.fromhex(q)
+        except ValueError: return False
+        if abs(x - y) > eps * max(1.0, abs(x), abs(y)): return False
+    return True
 def same(a, b, tol):
     if a == b: return True, 0
     fa, fb = a.split(), b.split()
@@ -51,6 +60,7 @@ def main():
         if e != n: print("GROUP %-28s %d/%d equal" % (g, e, n))
     for k, x, y in bad[:int(sys.argv[4]) if len(sys.argv) > 4 else 40]:
         print("DIFF %s\n   apple %s\n   ours  %s" % (k, x, y))
-    print("SUMMARY %d/%d lines equal (ulp tolerance %d, worst seen %d)" % (eq, tot, tol, maxulp))
+    near_ok = sum(1 for k in a if k in b and near(a[k], b[k], 1e-12))
+    print("SUMMARY %d/%d lines equal (ulp tolerance %d, worst seen %d); %d/%d equal within 1e-12 relative" % (eq, tot, tol, maxulp, near_ok, tot))
     sys.exit(0 if not bad else 1)
 main()

@@ -4,8 +4,8 @@
 static void cs_init(void) { pcg_obj_class(PCG_CLS_COLORSPACE, "CGColorSpace", NULL, NULL); }
 
 static struct { const char *name; int model, ncomp; bool device; pcg_colorspace_ref obj; } table[] = {
-    {"DeviceRGB", PCG_CS_RGB, 3, true, 0},
-    {"DeviceGray", PCG_CS_GRAY, 1, true, 0},
+    {"kCGColorSpaceDeviceRGB", PCG_CS_RGB, 3, true, 0},
+    {"kCGColorSpaceDeviceGray", PCG_CS_GRAY, 1, true, 0},
     {"kCGColorSpaceGenericRGB", PCG_CS_RGB, 3, false, 0},
     {"kCGColorSpaceSRGB", PCG_CS_RGB, 3, false, 0},
     {"kCGColorSpaceGenericGray", PCG_CS_GRAY, 1, false, 0},
@@ -15,7 +15,7 @@ static struct { const char *name; int model, ncomp; bool device; pcg_colorspace_
     {"kCGColorSpaceLinearSRGB", PCG_CS_RGB, 3, false, 0},
     {"kCGColorSpaceExtendedSRGB", PCG_CS_RGB, 3, false, 0},
     {"kCGColorSpaceGenericCMYK", PCG_CS_CMYK, 4, false, 0},
-    {"DeviceCMYK", PCG_CS_CMYK, 4, true, 0},
+    {"kCGColorSpaceDeviceCMYK", PCG_CS_CMYK, 4, true, 0},
 };
 #define NCS ((int)(sizeof table / sizeof *table))
 
@@ -32,9 +32,9 @@ pcg_colorspace_ref pcg_cs_named(const char *name) {
         }
     return NULL;
 }
-PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceRGB)(void) { PCG_CALL(); return pcg_obj_retain(pcg_cs_named("DeviceRGB")); }
-PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceGray)(void) { PCG_CALL(); return pcg_obj_retain(pcg_cs_named("DeviceGray")); }
-PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceCMYK)(void) { PCG_CALL(); return pcg_obj_retain(pcg_cs_named("DeviceCMYK")); }
+PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceRGB)(void) { PCG_CALL(); return pcg_obj_retain(pcg_cs_named("kCGColorSpaceDeviceRGB")); }
+PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceGray)(void) { PCG_CALL(); return pcg_obj_retain(pcg_cs_named("kCGColorSpaceDeviceGray")); }
+PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceCMYK)(void) { PCG_CALL(); return pcg_obj_retain(pcg_cs_named("kCGColorSpaceDeviceCMYK")); }
 PCG_EXPORT size_t PCG(CGColorSpaceGetNumberOfComponents)(pcg_colorspace_ref cs) { PCG_CALL(); return (size_t)cs->ncomp; }
 PCG_EXPORT int PCG(CGColorSpaceGetModel)(pcg_colorspace_ref cs) { PCG_CALL(); return cs->model == PCG_CS_RGB ? 1 : cs->model == PCG_CS_GRAY ? 0 : 2; }
 PCG_EXPORT void PCG(CGColorSpaceRelease)(pcg_colorspace_ref cs) { PCG_CALL(); pcg_obj_release(cs); }
