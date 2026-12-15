@@ -195,12 +195,12 @@ static void blend_px(struct pcg_context *c, uint8_t *p, const struct src *s, uns
     o = sb + div255(p[c->off_b] * keep); p[c->off_b] = o > 255 ? 255 : o;
     o = sa + div255(p[c->off_a] * keep); p[c->off_a] = o > 255 ? 255 : o;
 }
-static void paint(struct pcg_context *c, pcg_rect d, bool clear) {
+static void paint(struct pcg_context *c, pcg_rect d, bool clear, bool stroke) {
     struct gstate *g = c->gs;
     d = quant(d);
     long x0 = (long)floor(fmax(d.origin.x, 0)), y0 = (long)floor(fmax(d.origin.y, 0));
     long x1 = (long)ceil(fmin(d.origin.x + d.size.width, (pcg_float)c->w)), y1 = (long)ceil(fmin(d.origin.y + d.size.height, (pcg_float)c->h));
-    struct src s = make_src(c, clear, false);
+    struct src s = make_src(c, clear, stroke);
     for (long y = y0; y < y1; y++) {
         uint8_t *row = (uint8_t *)c->data + (size_t)y * c->bpr;
         for (long x = x0; x < x1; x++) {
@@ -221,14 +221,14 @@ PCG_EXPORT void PCG(CGContextFillRect)(pcg_context_ref c, pcg_rect r) {
         pcg_obj_release(c->path); c->path = keep;
         return;
     }
-    paint(c, PCG(CGRectApplyAffineTransform)(r, t), false);
+    paint(c, PCG(CGRectApplyAffineTransform)(r, t), false, false);
 }
 PCG_EXPORT void PCG(CGContextClearRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL();
     pcg_affine t = c->gs->ctm;
     if (t.b != 0 || t.c != 0) return;
     int save = c->gs->blend; c->gs->blend = 17;
-    paint(c, PCG(CGRectApplyAffineTransform)(r, t), true);
+    paint(c, PCG(CGRectApplyAffineTransform)(r, t), true, false);
     c->gs->blend = save;
 }
 
@@ -344,7 +344,7 @@ static void fill_path(struct pcg_context *c, bool evenodd) {
         if (axis) {
             pcg_float x0 = fmin(fmin(q[0].x, q[1].x), fmin(q[2].x, q[3].x)), x1 = fmax(fmax(q[0].x, q[1].x), fmax(q[2].x, q[3].x));
             pcg_float y0 = fmin(fmin(q[0].y, q[1].y), fmin(q[2].y, q[3].y)), y1 = fmax(fmax(q[0].y, q[1].y), fmax(q[2].y, q[3].y));
-            paint(c, (pcg_rect){{x0, y0}, {x1 - x0, y1 - y0}}, false);
+            paint(c, (pcg_rect){{x0, y0}, {x1 - x0, y1 - y0}}, false, false);
             return;
         }
     }
@@ -389,7 +389,7 @@ static void piece(double *acc, int w, int h, int st, const pcg_point *v, int n) 
         acc_line(acc, w, h, st, qa.x, qa.y, qb.x, qb.y);
     }
 }
-static void stroke_sub(double *acc, int w, int h, int st, const pcg_point *v, int n, bool closed, double hw, int cap, int join, double miter) {
+static void stroke_sub(struct pcg_context *cx, double *acc, int w, int h, int st, const pcg_point *v, int n, bool closed, double hw, int cap, int join, double miter) {
     /* drop repeated points */
     pcg_point *u = malloc(sizeof(pcg_point) * (size_t)(n + 1));
     int m = 0;
@@ -398,6 +398,13 @@ static void stroke_sub(double *acc, int w, int h, int st, const pcg_point *v, in
     if (m == 1) { /* a point: only round and square caps draw */
         if (cap == 1) { pcg_point c8[16]; for (int k = 0; k < 16; k++) c8[k] = (pcg_point){u[0].x + hw * cos(k * M_PI / 8), u[0].y + hw * sin(k * M_PI / 8)}; piece(acc, w, h, st, c8, 16); }
         else if (cap == 2) { pcg_point q[4] = {{u[0].x - hw, u[0].y - hw}, {u[0].x + hw, u[0].y - hw}, {u[0].x + hw, u[0].y + hw}, {u[0].x - hw, u[0].y + hw}}; piece(acc, w, h, st, q, 4); }
+        free(u); return;
+    }
+    if (!closed && m == 2 && cap != 1 && (u[0].x == u[1].x || u[0].y == u[1].y)) { /* a straight axis-aligned line is a rectangle: rectangle coverage (measured) */
+        double x0 = fmin(u[0].x, u[1].x), x1 = fmax(u[0].x, u[1].x), y0 = fmin(u[0].y, u[1].y), y1 = fmax(u[0].y, u[1].y);
+        if (u[0].y == u[1].y) { y0 -= hw; y1 += hw; if (cap == 2) { x0 -= hw; x1 += hw; } }
+        else { x0 -= hw; x1 += hw; if (cap == 2) { y0 -= hw; y1 += hw; } }
+        paint(cx, (pcg_rect){{x0, y0}, {x1 - x0, y1 - y0}}, false, true);
         free(u); return;
     }
     int segs = closed ? m : m - 1;
@@ -461,7 +468,7 @@ static void stroke_current(struct pcg_context *c) {
         pcg_point *q = p->pt + k;
         switch (p->type[i]) {
         case EL_MOVE:
-            if (nb) stroke_sub(acc, w, h, stride, buf, nb, false, hw, g->cap, g->join, g->miter);
+            if (nb) stroke_sub(c, acc, w, h, stride, buf, nb, false, hw, g->cap, g->join, g->miter);
             nb = 0; buf[nb++] = q[0]; cur = start = q[0]; k += 1; break;
         case EL_LINE: buf[nb++] = q[0]; cur = q[0]; k += 1; break;
         case EL_QUAD: case EL_CURVE: {
@@ -471,11 +478,11 @@ static void stroke_current(struct pcg_context *c) {
             for (int j = 1; j <= 32 && nb < 99990; j++) { double t = j / 32.0, u = 1 - t; buf[nb++] = (pcg_point){u*u*u*cur.x + 3*u*u*t*c1.x + 3*u*t*t*c2.x + t*t*t*e.x, u*u*u*cur.y + 3*u*u*t*c1.y + 3*u*t*t*c2.y + t*t*t*e.y}; }
             cur = e; break; }
         default:
-            if (nb) stroke_sub(acc, w, h, stride, buf, nb, true, hw, g->cap, g->join, g->miter);
+            if (nb) stroke_sub(c, acc, w, h, stride, buf, nb, true, hw, g->cap, g->join, g->miter);
             nb = 0; cur = start; break;
         }
     }
-    if (nb) stroke_sub(acc, w, h, stride, buf, nb, false, hw, g->cap, g->join, g->miter);
+    if (nb) stroke_sub(c, acc, w, h, stride, buf, nb, false, hw, g->cap, g->join, g->miter);
     free(buf);
     composite_acc(c, acc, false, true);
     free(acc);

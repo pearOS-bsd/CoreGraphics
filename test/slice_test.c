@@ -383,6 +383,28 @@ static void pixels(void) {
             CGContextRelease(c);
         }
     }
+    /* miter limit: default and sweeps, apex of different angles */
+    {
+        double angs[] = {20, 30, 45, 60, 90, 120, 150};
+        for (int ai = 0; ai < 7; ai++) {
+            double half = angs[ai] / 2 * 3.14159265358979323846 / 180;
+            for (int li = 0; li < 8; li++) {
+                double lims[] = {-1, 1.0, 1.5, 2, 2.5, 3, 4, 20};
+                CGContextRef c = mk(12, 12, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+                CGContextSetRGBStrokeColor(c, 1, 1, 1, 1);
+                CGContextSetLineWidth(c, 1.5);
+                if (lims[li] > 0) CGContextSetMiterLimit(c, lims[li]);
+                double len = 7;
+                CGContextBeginPath(c);
+                CGContextMoveToPoint(c, 6 - len * sin(half), 3 + len * cos(half) * 0.9);
+                CGContextAddLineToPoint(c, 6, 3);
+                CGContextAddLineToPoint(c, 6 + len * sin(half), 3 + len * cos(half) * 0.9);
+                CGContextStrokePath(c);
+                sprintf(tag, "miter.%d.%d", (int)angs[ai], li); dump(tag, c);
+                CGContextRelease(c);
+            }
+        }
+    }
     /* rect inset to exactly zero / one-sided */
     pr("inset.zero", CGRectInset(CGRectMake(0, 0, 10, 10), 5, 5));
     pr("inset.zerow", CGRectInset(CGRectMake(0, 0, 10, 10), 5, 1));
