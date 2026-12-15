@@ -120,12 +120,25 @@ PCG_EXPORT void PCG(CGContextClipToRect)(pcg_context_ref c, pcg_rect r) {
     if (PCG(CGRectIsNull)(c->gs->clip)) c->gs->clip = (pcg_rect){{0, 0}, {0, 0}};
 }
 
-/* coverage of pixel (px,py) by rect d (device space) */
-static pcg_float cover(pcg_rect d, long px, long py) {
+/* Edge coverage, measured on a macOS runner (480 pixels of fractional rects and 256 boxes, 0 differences):
+ * rectangle edges are rounded to 1/256 pixel, the coverage of a pixel is the product of an x part and a y part,
+ * each truncated to 8 bits (floor(255 * overlap)), the product is floor(cx * cy / 255). */
+static pcg_float q256(pcg_float v) { return floor(v * 256 + 0.5) / 256; }
+static pcg_rect quant(pcg_rect d) {
+    pcg_float x0 = q256(d.origin.x), y0 = q256(d.origin.y), x1 = q256(d.origin.x + d.size.width), y1 = q256(d.origin.y + d.size.height);
+    return (pcg_rect){{x0, y0}, {x1 - x0, y1 - y0}};
+}
+static pcg_float coverf(pcg_rect d, long px, long py) {
+    pcg_float x0 = fmax(d.origin.x, (pcg_float)px), x1 = fmin(d.origin.x + d.size.width, (pcg_float)px + 1);
+    pcg_float y0 = fmax(d.origin.y, (pcg_float)py), y1 = fmin(d.origin.y + d.size.height, (pcg_float)py + 1);
+    return x1 <= x0 || y1 <= y0 ? 0 : (x1 - x0) * (y1 - y0);
+}
+static unsigned cover8(pcg_rect d, long px, long py) {
     pcg_float x0 = fmax(d.origin.x, (pcg_float)px), x1 = fmin(d.origin.x + d.size.width, (pcg_float)px + 1);
     pcg_float y0 = fmax(d.origin.y, (pcg_float)py), y1 = fmin(d.origin.y + d.size.height, (pcg_float)py + 1);
     if (x1 <= x0 || y1 <= y0) return 0;
-    return (x1 - x0) * (y1 - y0);
+    unsigned cx = (unsigned)((x1 - x0) * 255.0 + 1e-9), cy = (unsigned)((y1 - y0) * 255.0 + 1e-9);
+    return cx * cy / 255;
 }
 /* Apple's 8-bit pipeline, measured on a macOS runner (test sweep, 572 of 572 pixels equal):
  *   source alpha byte  sa = round(A * 255), A in float
@@ -146,6 +159,7 @@ static float to_gray(const pcg_float *rgb) {
 
 static void paint(struct pcg_context *c, pcg_rect d, bool clear) {
     struct gstate *g = c->gs;
+    d = quant(d);
     long x0 = (long)floor(fmax(d.origin.x, 0)), y0 = (long)floor(fmax(d.origin.y, 0));
     long x1 = (long)ceil(fmin(d.origin.x + d.size.width, (pcg_float)c->w)), y1 = (long)ceil(fmin(d.origin.y + d.size.height, (pcg_float)c->h));
     float A = clear ? 0.0f : (float)g->fill[3] * (float)g->alpha;
@@ -156,13 +170,15 @@ static void paint(struct pcg_context *c, pcg_rect d, bool clear) {
     for (long y = y0; y < y1; y++) {
         uint8_t *row = (uint8_t *)c->data + (size_t)y * c->bpr;
         for (long x = x0; x < x1; x++) {
-            pcg_float cv = cover(d, x, y) * cover(g->clip, x, y);
-            unsigned cov8 = (unsigned)(cv * 255.0 + 1e-9);
+            unsigned cov8 = cover8(d, x, y), cc = cover8(g->clip, x, y);
+            if (cc != 255) cov8 = cov8 * cc / 255;
+            pcg_float cv = coverf(d, x, y) * coverf(g->clip, x, y); /* the gray path scales with the exact area (measured) */
             if (cov8 == 0) continue;
             uint8_t *p = row + (size_t)x * c->bpp;
             /* partial coverage scales every byte, truncating (measured) */
-            unsigned sa = cov8 == 255 ? fa : fa * cov8 / 255;
-            unsigned sr = cov8 == 255 ? fr : fr * cov8 / 255, sg = cov8 == 255 ? fg : fg * cov8 / 255, sb = cov8 == 255 ? fb : fb * cov8 / 255;
+            /* partial coverage (measured): alpha = round(A * cov8), colour = floor(c * alpha) */
+            unsigned sa = cov8 == 255 ? fa : rnd32(A * (float)cov8);
+            unsigned sr = cov8 == 255 ? fr : (unsigned)(col[0] * (float)sa), sg = cov8 == 255 ? fg : (unsigned)(col[1] * (float)sa), sb = cov8 == 255 ? fb : (unsigned)(col[2] * (float)sa);
             unsigned keep = g->blend == 17 ? 255 - cov8 : 255 - sa; /* weight of the destination */
             unsigned o;
             if (c->model == CS_GRAY) {
