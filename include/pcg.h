@@ -1,0 +1,45 @@
+/*
+ * pcg.h - pearOS CoreGraphics slice: types and function declarations.
+ * BSD-2-Clause.  Layout and names follow the public CoreGraphics API (LP64).
+ *
+ * PCG(name) is the exported name.  Normal build: the real Apple name.
+ * Interposer build (-DPCG_PREFIX): pcg_<name>, so that a dylib can replace
+ * Apple's functions through __DATA,__interpose without a name clash.
+ */
+#ifndef PCG_H
+#define PCG_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <float.h>
+#include <math.h>
+
+#ifdef PCG_PREFIX
+#define PCG(n) pcg_##n
+#else
+#define PCG(n) n
+#endif
+#define PCG_EXPORT __attribute__((visibility("default")))
+
+typedef double pcg_float;
+
+typedef struct { pcg_float x, y; } pcg_point;
+typedef struct { pcg_float width, height; } pcg_size;
+typedef struct { pcg_point origin; pcg_size size; } pcg_rect;
+typedef struct { pcg_float dx, dy; } pcg_vector;
+typedef struct { pcg_float a, b, c, d, tx, ty; } pcg_affine;
+typedef struct { pcg_size scale; pcg_float horizontalShear; pcg_float rotation; pcg_vector translation; } pcg_components;
+
+typedef enum { PCG_MIN_X_EDGE = 0, PCG_MIN_Y_EDGE = 1, PCG_MAX_X_EDGE = 2, PCG_MAX_Y_EDGE = 3 } pcg_rect_edge;
+
+/* number of calls into this library; exported as pcg_calls for the tests */
+extern volatile unsigned long pcg_calls;
+#define PCG_CALL() (__atomic_fetch_add(&pcg_calls, 1, __ATOMIC_RELAXED))
+
+
+/* ---- colour spaces and bitmap contexts (slice) ---- */
+typedef struct pcg_colorspace *pcg_colorspace_ref;
+typedef struct pcg_context *pcg_context_ref;
+typedef uint32_t pcg_bitmap_info;
+#include "pcg_decls.h"
+#endif

@@ -1,0 +1,38 @@
+name: coregraphics-diff
+# The same test program runs against Apple's CoreGraphics (the macOS runner's), against ours linked in,
+# and against Apple's process with ours interposed over it; the outputs are compared.
+on:
+  push:
+    paths: ['src/**', 'include/**', 'test/**', 'tools/**', 'Makefile', '.github/workflows/cg-diff.yml']
+  pull_request:
+  workflow_dispatch:
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inventory (SDK headers vs ours vs exports)
+        run: python3 tools/inventory.py include/pcg_decls.h | tee inventory.txt
+      - name: Build
+        run: make build/test_apple build/test_ours build/libpearCG_interpose.dylib
+      - name: Run Apple, ours (static), ours interposed
+        run: |
+          ./build/test_apple all > apple.txt 2> apple.err; cat apple.err
+          ./build/test_ours all > ours.txt 2> ours.err; cat ours.err
+          DYLD_INSERT_LIBRARIES=$PWD/build/libpearCG_interpose.dylib ./build/test_apple all > interposed.txt 2> interposed.err; cat interposed.err
+          grep -q "OVERRIDE apple-only" apple.err
+          grep -q "OVERRIDE ours-loaded" interposed.err
+          wc -l apple.txt ours.txt interposed.txt
+      - name: Compare Apple vs ours (static)
+        run: python3 tools/cmp.py apple.txt ours.txt ${ULP:-0} 60 | tee cmp-static.txt
+        continue-on-error: true
+      - name: Compare Apple vs ours (interposed over Apple's process)
+        run: python3 tools/cmp.py apple.txt interposed.txt ${ULP:-0} 60 | tee cmp-interposed.txt
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with: { name: cg-diff, path: '*.txt' }
+  portable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make build/test_ours && ./build/test_ours all > ours.txt && wc -l ours.txt

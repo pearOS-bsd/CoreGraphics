@@ -1,0 +1,187 @@
+/* CGColorSpace (device RGB / gray) and CGBitmapContext: rectangle fills, clip rectangles, CTM, gstate stack.
+ * BSD-2-Clause.  Slice only: see README "Coverage". Objects are plain refcounted structs (not CF objects yet). */
+#include "pcg.h"
+#include <stdlib.h>
+#include <string.h>
+
+enum { CS_RGB = 1, CS_GRAY = 2 };
+struct pcg_colorspace { int rc; int model; };
+struct gstate {
+    pcg_affine ctm;
+    pcg_float fill[4]; /* r g b a, or gray in [0] */
+    pcg_float alpha;
+    pcg_rect clip;    /* device space, pixels, y down */
+    int blend;
+    struct gstate *next;
+};
+struct pcg_context {
+    int rc;
+    void *data; bool own;
+    size_t w, h, bpr, bpp;
+    int model;                 /* CS_* of the destination */
+    int off_a, off_r, off_g, off_b; /* byte offsets; -1 = none */
+    bool premul;
+    struct gstate *gs;
+};
+
+static struct pcg_colorspace dev_rgb = {1 << 30, CS_RGB}, dev_gray = {1 << 30, CS_GRAY};
+
+PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceRGB)(void) { PCG_CALL(); return &dev_rgb; }
+PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceGray)(void) { PCG_CALL(); return &dev_gray; }
+PCG_EXPORT size_t PCG(CGColorSpaceGetNumberOfComponents)(pcg_colorspace_ref cs) { PCG_CALL(); return cs->model == CS_RGB ? 3 : 1; }
+PCG_EXPORT void PCG(CGColorSpaceRelease)(pcg_colorspace_ref cs) { PCG_CALL(); (void)cs; }
+PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceRetain)(pcg_colorspace_ref cs) { PCG_CALL(); return cs; }
+
+PCG_EXPORT pcg_context_ref PCG(CGBitmapContextCreate)(void *data, size_t width, size_t height, size_t bpc, size_t bpr,
+                                                       pcg_colorspace_ref cs, pcg_bitmap_info info) {
+    PCG_CALL();
+    if (!cs || bpc != 8 || width == 0 || height == 0) return NULL;
+    unsigned alpha = info & 0x1F, order = info & 0x7000;
+    struct pcg_context *c = calloc(1, sizeof *c);
+    if (!c) return NULL;
+    c->rc = 1; c->w = width; c->h = height; c->model = cs->model;
+    c->off_a = c->off_r = c->off_g = c->off_b = -1;
+    if (cs->model == CS_RGB) {
+        /* alpha: 1 premul last, 2 premul first, 5 skip last, 6 skip first; 3/4 (non-premul) unsupported by Apple for RGB */
+        bool first;
+        if (alpha == 1 || alpha == 5) first = false;
+        else if (alpha == 2 || alpha == 6) first = true;
+        else { free(c); return NULL; }
+        bool little = (order == 0x2000);
+        if (order != 0 && order != 0x2000 && order != 0x4000) { free(c); return NULL; }
+        c->bpp = 4;
+        c->premul = (alpha == 1 || alpha == 2);
+        /* byte offsets in memory of the components of the 32-bit word */
+        int w_a, w_r, w_g, w_b; /* position in word, 0 = most significant */
+        if (first) { w_a = 0; w_r = 1; w_g = 2; w_b = 3; } else { w_r = 0; w_g = 1; w_b = 2; w_a = 3; }
+        if (little) { w_a = 3 - w_a; w_r = 3 - w_r; w_g = 3 - w_g; w_b = 3 - w_b; }
+        c->off_a = w_a; c->off_r = w_r; c->off_g = w_g; c->off_b = w_b;
+    } else {
+        if (alpha != 0 || (order != 0)) { free(c); return NULL; }
+        c->bpp = 1; c->off_g = 0;
+    }
+    c->bpr = bpr ? bpr : width * c->bpp;
+    if (c->bpr < width * c->bpp) { free(c); return NULL; }
+    if (data) { c->data = data; }
+    else { c->data = calloc(height, c->bpr); c->own = true; if (!c->data) { free(c); return NULL; } }
+    struct gstate *g = calloc(1, sizeof *g);
+    g->ctm = (pcg_affine){1, 0, 0, -1, 0, (pcg_float)height}; /* base: user space y up -> device rows y down */
+    g->fill[3] = 1; g->alpha = 1;
+    g->clip = (pcg_rect){{0, 0}, {(pcg_float)width, (pcg_float)height}};
+    c->gs = g;
+    return c;
+}
+PCG_EXPORT pcg_context_ref PCG(CGContextRetain)(pcg_context_ref c) { PCG_CALL(); if (c) c->rc++; return c; }
+PCG_EXPORT void PCG(CGContextRelease)(pcg_context_ref c) {
+    PCG_CALL();
+    if (!c || --c->rc) return;
+    while (c->gs) { struct gstate *n = c->gs->next; free(c->gs); c->gs = n; }
+    if (c->own) free(c->data);
+    free(c);
+}
+PCG_EXPORT void *PCG(CGBitmapContextGetData)(pcg_context_ref c) { PCG_CALL(); return c->data; }
+PCG_EXPORT size_t PCG(CGBitmapContextGetWidth)(pcg_context_ref c) { PCG_CALL(); return c->w; }
+PCG_EXPORT size_t PCG(CGBitmapContextGetHeight)(pcg_context_ref c) { PCG_CALL(); return c->h; }
+PCG_EXPORT size_t PCG(CGBitmapContextGetBytesPerRow)(pcg_context_ref c) { PCG_CALL(); return c->bpr; }
+PCG_EXPORT size_t PCG(CGBitmapContextGetBitsPerComponent)(pcg_context_ref c) { PCG_CALL(); (void)c; return 8; }
+PCG_EXPORT size_t PCG(CGBitmapContextGetBitsPerPixel)(pcg_context_ref c) { PCG_CALL(); return c->bpp * 8; }
+
+/* ---- graphics state ---- */
+PCG_EXPORT void PCG(CGContextSaveGState)(pcg_context_ref c) {
+    PCG_CALL();
+    struct gstate *g = malloc(sizeof *g); *g = *c->gs; g->next = c->gs; c->gs = g;
+}
+PCG_EXPORT void PCG(CGContextRestoreGState)(pcg_context_ref c) {
+    PCG_CALL();
+    if (!c->gs->next) return;
+    struct gstate *g = c->gs; c->gs = g->next; free(g);
+}
+PCG_EXPORT void PCG(CGContextConcatCTM)(pcg_context_ref c, pcg_affine t) { PCG_CALL(); c->gs->ctm = PCG(CGAffineTransformConcat)(t, c->gs->ctm); }
+PCG_EXPORT void PCG(CGContextTranslateCTM)(pcg_context_ref c, pcg_float tx, pcg_float ty) { PCG_CALL(); c->gs->ctm = PCG(CGAffineTransformTranslate)(c->gs->ctm, tx, ty); }
+PCG_EXPORT void PCG(CGContextScaleCTM)(pcg_context_ref c, pcg_float sx, pcg_float sy) { PCG_CALL(); c->gs->ctm = PCG(CGAffineTransformScale)(c->gs->ctm, sx, sy); }
+PCG_EXPORT void PCG(CGContextRotateCTM)(pcg_context_ref c, pcg_float a) { PCG_CALL(); c->gs->ctm = PCG(CGAffineTransformRotate)(c->gs->ctm, a); }
+/* CGContextGetCTM is the user->default-user-space matrix: Apple's base matrix is flipped in a bitmap context,
+ * but GetCTM reports it relative to the device with y up, i.e. without our row flip. */
+PCG_EXPORT pcg_affine PCG(CGContextGetCTM)(pcg_context_ref c) {
+    PCG_CALL();
+    pcg_affine flip = {1, 0, 0, -1, 0, (pcg_float)c->h};
+    return PCG(CGAffineTransformConcat)(c->gs->ctm, PCG(CGAffineTransformInvert)(flip));
+}
+PCG_EXPORT void PCG(CGContextSetAlpha)(pcg_context_ref c, pcg_float a) { PCG_CALL(); c->gs->alpha = a < 0 ? 0 : a > 1 ? 1 : a; }
+PCG_EXPORT void PCG(CGContextSetBlendMode)(pcg_context_ref c, int m) { PCG_CALL(); c->gs->blend = m; }
+static pcg_float clamp01(pcg_float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+PCG_EXPORT void PCG(CGContextSetRGBFillColor)(pcg_context_ref c, pcg_float r, pcg_float g, pcg_float b, pcg_float a) {
+    PCG_CALL(); pcg_float *f = c->gs->fill; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a);
+}
+PCG_EXPORT void PCG(CGContextSetGrayFillColor)(pcg_context_ref c, pcg_float g, pcg_float a) {
+    PCG_CALL(); pcg_float *f = c->gs->fill; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a);
+}
+PCG_EXPORT void PCG(CGContextClipToRect)(pcg_context_ref c, pcg_rect r) {
+    PCG_CALL();
+    pcg_affine t = c->gs->ctm;
+    if (t.b != 0 || t.c != 0) return; /* rotated clips: not in the slice */
+    pcg_rect d = PCG(CGRectApplyAffineTransform)(r, t);
+    c->gs->clip = PCG(CGRectIntersection)(c->gs->clip, d);
+    if (PCG(CGRectIsNull)(c->gs->clip)) c->gs->clip = (pcg_rect){{0, 0}, {0, 0}};
+}
+
+/* coverage of pixel (px,py) by rect d (device space) */
+static pcg_float cover(pcg_rect d, long px, long py) {
+    pcg_float x0 = fmax(d.origin.x, (pcg_float)px), x1 = fmin(d.origin.x + d.size.width, (pcg_float)px + 1);
+    pcg_float y0 = fmax(d.origin.y, (pcg_float)py), y1 = fmin(d.origin.y + d.size.height, (pcg_float)py + 1);
+    if (x1 <= x0 || y1 <= y0) return 0;
+    return (x1 - x0) * (y1 - y0);
+}
+static uint8_t q8(pcg_float v) { v = v < 0 ? 0 : v > 1 ? 1 : v; return (uint8_t)(v * 255.0 + 0.5); }
+
+static void paint(struct pcg_context *c, pcg_rect d, bool clear) {
+    struct gstate *g = c->gs;
+    long x0 = (long)floor(fmax(d.origin.x, 0)), y0 = (long)floor(fmax(d.origin.y, 0));
+    long x1 = (long)ceil(fmin(d.origin.x + d.size.width, (pcg_float)c->w)), y1 = (long)ceil(fmin(d.origin.y + d.size.height, (pcg_float)c->h));
+    pcg_float sa = clear ? 0 : g->fill[3] * g->alpha;
+    pcg_float sr = g->fill[0], sg = g->fill[1], sb = g->fill[2];
+    pcg_float gray = 0.3 * sr + 0.59 * sg + 0.11 * sb;
+    for (long y = y0; y < y1; y++) {
+        uint8_t *row = (uint8_t *)c->data + (size_t)y * c->bpr;
+        for (long x = x0; x < x1; x++) {
+            pcg_float cv = cover(d, x, y) * cover(g->clip, x, y);
+            if (cv <= 0) continue;
+            uint8_t *p = row + (size_t)x * c->bpp;
+            pcg_float a = sa * cv; /* source alpha after coverage */
+            if (c->model == CS_GRAY) {
+                pcg_float dg = p[0] / 255.0;
+                if (g->blend == 17) { p[0] = q8(gray * a + dg * (1 - cv)); continue; }
+                p[0] = q8(gray * a + dg * (1 - a));
+                continue;
+            }
+            pcg_float da = c->off_a >= 0 && c->premul ? p[c->off_a] / 255.0 : 1.0;
+            pcg_float dr = p[c->off_r] / 255.0, dg = p[c->off_g] / 255.0, db = p[c->off_b] / 255.0;
+            pcg_float ra, rr, rg, rb;
+            if (g->blend == 17) { /* copy: source replaces destination weighted by coverage */
+                ra = sa * cv + da * (1 - cv); rr = sr * sa * cv + dr * (1 - cv); rg = sg * sa * cv + dg * (1 - cv); rb = sb * sa * cv + db * (1 - cv);
+            } else { /* source-over, premultiplied */
+                ra = a + da * (1 - a); rr = sr * a + dr * (1 - a); rg = sg * a + dg * (1 - a); rb = sb * a + db * (1 - a);
+            }
+            if (!c->premul) { /* NoneSkip: opaque destination */
+                p[c->off_r] = q8(rr); p[c->off_g] = q8(rg); p[c->off_b] = q8(rb);
+                if (c->off_a >= 0) p[c->off_a] = 0xFF;
+            } else {
+                p[c->off_r] = q8(rr); p[c->off_g] = q8(rg); p[c->off_b] = q8(rb); p[c->off_a] = q8(ra);
+            }
+        }
+    }
+}
+PCG_EXPORT void PCG(CGContextFillRect)(pcg_context_ref c, pcg_rect r) {
+    PCG_CALL();
+    pcg_affine t = c->gs->ctm;
+    if (t.b != 0 || t.c != 0) return; /* rotated fills: not in the slice */
+    paint(c, PCG(CGRectApplyAffineTransform)(r, t), false);
+}
+PCG_EXPORT void PCG(CGContextClearRect)(pcg_context_ref c, pcg_rect r) {
+    PCG_CALL();
+    pcg_affine t = c->gs->ctm;
+    if (t.b != 0 || t.c != 0) return;
+    int save = c->gs->blend; c->gs->blend = 17;
+    paint(c, PCG(CGRectApplyAffineTransform)(r, t), true);
+    c->gs->blend = save;
+}
