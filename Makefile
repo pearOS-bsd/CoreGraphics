@@ -23,13 +23,13 @@ decls:
 	python3 tools/gen-decls.py
 
 # the test program linked against ours (real names; any OS)
-$(OUT)/test_ours: $(OUT)/libpearCG.a test/slice_test.c test/api.h
-	$(CC) $(CFLAGS) -Iinclude -Itest test/slice_test.c $(OUT)/libpearCG.a $(CFLIBS) -lm -o $@
+$(OUT)/test_ours: $(OUT)/libpearCG.a test/slice_test.c test/cfhelp.c test/api.h
+	$(CC) $(CFLAGS) -Iinclude -Itest test/slice_test.c test/cfhelp.c $(OUT)/libpearCG.a $(CFLIBS) -lm -o $@
 
 # macOS only: the same source against Apple's CoreGraphics
-$(OUT)/test_apple: test/slice_test.c test/api.h
+$(OUT)/test_apple: test/slice_test.c test/cfhelp.c test/api.h
 	mkdir -p $(OUT)
-	$(CC) -O1 -std=gnu11 -DPCG_APPLE_TEST -Itest test/slice_test.c -framework CoreGraphics -framework CoreFoundation -o $@
+	$(CC) -O1 -std=gnu11 -DPCG_APPLE_TEST -Itest test/slice_test.c test/cfhelp.c -framework CoreGraphics -framework CoreFoundation -o $@
 
 # macOS only: ours as an interposer over Apple's CoreGraphics
 $(OUT)/libpearCG_interpose.dylib: $(SRC) include/pcg.h include/pcg_decls.h tools/gen-interpose.py

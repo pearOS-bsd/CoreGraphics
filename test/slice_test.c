@@ -5,10 +5,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include <dlfcn.h>
-#if defined(PCG_APPLE_TEST) || defined(PCG_HAVE_CF)
-#include <CoreFoundation/CoreFoundation.h>
-#define HAVE_CF 1
-#endif
+int th_have_cf(void); const void *th_str(const char *); void th_free(const void *); const char *th_cstr(const void *, char *, size_t);
+unsigned long th_typeid(const void *); long th_retaincount(const void *); void th_retain(const void *); int th_equal(const void *, const void *);
 
 static void pd(const char *tag, double v) { printf("%s %a\n", tag, v); }
 static void pp(const char *tag, CGPoint p) { printf("%s %a %a\n", tag, p.x, p.y); }
@@ -407,18 +405,10 @@ static void paths(void) {
 }
 
 /* ---- colours ---- */
-#ifdef HAVE_CF
-static const char *cfs(const void *s, char *buf, size_t n) {
-    if (!s) return "NULL";
-    if (!CFStringGetCString((CFStringRef)s, buf, (CFIndex)n, kCFStringEncodingUTF8)) return "?";
-    return buf;
-}
-#endif
+#define cfs th_cstr
 static void colors(void) {
     char tag[96];
-#ifdef HAVE_CF
     char buf[128];
-#endif
     CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB(), gray = CGColorSpaceCreateDeviceGray();
     pd("cs.rgb.ncomp", (double)CGColorSpaceGetNumberOfComponents(rgb));
     pd("cs.gray.ncomp", (double)CGColorSpaceGetNumberOfComponents(gray));
@@ -426,24 +416,24 @@ static void colors(void) {
     pd("cs.gray.model", (double)CGColorSpaceGetModel(gray));
     pb("cs.rgb.same", CGColorSpaceCreateDeviceRGB() == rgb);
     pb("cs.typeid.differs", CGColorSpaceGetTypeID() != CGColorGetTypeID() && CGPathGetTypeID() != CGContextGetTypeID());
-#ifdef HAVE_CF
+if (th_have_cf()) {
     printf("cs.rgb.name %s\n", cfs(CGColorSpaceGetName(rgb), buf, sizeof buf));
     printf("cs.gray.name %s\n", cfs(CGColorSpaceGetName(gray), buf, sizeof buf));
     const char *names[] = {"kCGColorSpaceGenericRGB", "kCGColorSpaceSRGB", "kCGColorSpaceGenericGray", "kCGColorSpaceDisplayP3",
                            "kCGColorSpaceGenericGrayGamma2_2", "kCGColorSpaceGenericRGBLinear", "kCGColorSpaceLinearSRGB",
                            "kCGColorSpaceExtendedSRGB", "kCGColorSpaceGenericCMYK", "NoSuchSpace"};
     for (int i = 0; i < 10; i++) {
-        CFStringRef n = CFStringCreateWithCString(NULL, names[i], kCFStringEncodingUTF8);
+        const void *n = th_str(names[i]);
         CGColorSpaceRef cs = CGColorSpaceCreateWithName(n);
         sprintf(tag, "cs.named.%s", names[i]);
         printf("%s %d %d %d %s\n", tag, cs != NULL, cs ? (int)CGColorSpaceGetNumberOfComponents(cs) : -1, cs ? (int)CGColorSpaceGetModel(cs) : -9,
                cs ? cfs(CGColorSpaceGetName(cs), buf, sizeof buf) : "-");
-        CGColorSpaceRelease(cs); CFRelease(n);
+        CGColorSpaceRelease(cs); th_free(n);
     }
-    CFStringRef dn = CFStringCreateWithCString(NULL, "DeviceRGB", kCFStringEncodingUTF8);
+    const void *dn = th_str("DeviceRGB");
     pb("cs.named.DeviceRGB", CGColorSpaceCreateWithName(dn) != NULL);
-    CFRelease(dn);
-#endif
+    th_free(dn);
+    }
     CGFloat c3[4] = {0.25, 0.5, 0.75, 0.5}, c1[2] = {0.4, 0.9};
     CGColorRef a = CGColorCreate(rgb, c3), b = CGColorCreate(gray, c1), g1 = CGColorCreateGenericRGB(0.1, 0.2, 0.3, 0.4), g2 = CGColorCreateGenericGray(0.6, 0.7);
     CGColorRef list[4] = {a, b, g1, g2};
@@ -454,9 +444,7 @@ static void colors(void) {
         for (size_t k = 0; k < n; k++) { sprintf(tag, "col%d.c%zu", i, k); pd(tag, cc[k]); }
         sprintf(tag, "col%d.alpha", i); pd(tag, CGColorGetAlpha(list[i]));
         sprintf(tag, "col%d.cs.ncomp", i); pd(tag, (double)CGColorSpaceGetNumberOfComponents(CGColorGetColorSpace(list[i])));
-#ifdef HAVE_CF
-        sprintf(tag, "col%d.cs.name", i); printf("%s %s\n", tag, cfs(CGColorSpaceGetName(CGColorGetColorSpace(list[i])), buf, sizeof buf));
-#endif
+        if (th_have_cf()) { sprintf(tag, "col%d.cs.name", i); printf("%s %s\n", tag, cfs(CGColorSpaceGetName(CGColorGetColorSpace(list[i])), buf, sizeof buf)); }
         for (int j = 0; j < 4; j++) { sprintf(tag, "col%d.col%d.eq", i, j); pb(tag, CGColorEqualToColor(list[i], list[j])); }
         CGColorRef w = CGColorCreateCopyWithAlpha(list[i], 0.125), cpy = CGColorCreateCopy(list[i]);
         sprintf(tag, "col%d.withalpha", i); pd(tag, CGColorGetAlpha(w));
@@ -464,19 +452,19 @@ static void colors(void) {
         sprintf(tag, "col%d.withalpha.eq", i); pb(tag, CGColorEqualToColor(w, list[i]));
         CGColorRelease(w); CGColorRelease(cpy);
     }
-#ifdef HAVE_CF
-    pb("col.cfeq", CFEqual(a, CGColorCreate(rgb, c3)));
-    pd("col.retaincount.initial", (double)CFGetRetainCount(a));
-    CFRetain(a); pd("col.retaincount.after.cfretain", (double)CFGetRetainCount(a)); CGColorRelease(a);
-    pb("col.typeid", CFGetTypeID(a) == CGColorGetTypeID());
+    if (th_have_cf()) {
+    pb("col.cfeq", th_equal(a, CGColorCreate(rgb, c3)));
+    pd("col.retaincount.initial", (double)th_retaincount(a));
+    th_retain(a); pd("col.retaincount.after.cfretain", (double)th_retaincount(a)); CGColorRelease(a);
+    pb("col.typeid", th_typeid(a) == CGColorGetTypeID());
     CGColorRef rr = CGColorRetain(a); pb("col.retain.same", rr == a); CGColorRelease(rr);
     CGMutablePathRef pp_ = CGPathCreateMutable();
-    pb("path.typeid", CFGetTypeID(pp_) == CGPathGetTypeID());
-    CFRelease(pp_);
+    pb("path.typeid", th_typeid(pp_) == CGPathGetTypeID());
+    th_free(pp_);
     CGContextRef cx = mk(2, 2, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
-    pb("ctx.typeid", CFGetTypeID(cx) == CGContextGetTypeID());
-    CFRelease(cx);
-#endif
+    pb("ctx.typeid", th_typeid(cx) == CGContextGetTypeID());
+    th_free(cx);
+    }
     /* generic colours into a DeviceRGB / gray bitmap: colour matching */
     CGFloat vals[][4] = {{1, 0, 0, 1}, {0, 1, 0, 1}, {0, 0, 1, 1}, {0.5, 0.5, 0.5, 1}, {0.2, 0.4, 0.8, 1}, {0.9, 0.1, 0.5, 0.5}, {1, 1, 1, 1}, {0, 0, 0, 1}};
     for (int i = 0; i < 8; i++) {
