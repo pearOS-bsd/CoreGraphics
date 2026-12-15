@@ -17,10 +17,11 @@ static CFHashCode (*const hashes[])(CFTypeRef) = {hash0, hash1, hash2, hash3};
 
 unsigned long pcg_obj_typeid(int c) {
     if (!cls[c].id) {
-        pcg_cfclass rc;
-        memset(&rc, 0, sizeof rc);
-        rc.version = 0; rc.className = cls[c].name; rc.finalize = fins[c]; rc.equal = eqs[c]; rc.hash = hashes[c];
-        cls[c].id = pcg_cf_register(&rc);
+        /* CF keeps the pointer, it does not copy the structure: static storage */
+        static pcg_cfclass rcs[PCG_CLS_COUNT];
+        pcg_cfclass *rc = &rcs[c];
+        rc->version = 0; rc->className = cls[c].name; rc->finalize = fins[c]; rc->equal = eqs[c]; rc->hash = hashes[c];
+        cls[c].id = pcg_cf_register(rc);
     }
     return cls[c].id;
 }
