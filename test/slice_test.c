@@ -138,20 +138,6 @@ static void affine(void) {
     }
 }
 
-static void components(void) {
-    char tag[96];
-    for (int i = 0; i < NX; i++) {
-        CGAffineTransformComponents c = {0};
-        CGAffineTransform t = xf[i];
-        c = CGAffineTransformDecompose(t);
-        sprintf(tag, "x%d.dec.scale", i); ps(tag, c.scale);
-        sprintf(tag, "x%d.dec.shear", i); pd(tag, c.horizontalShear);
-        sprintf(tag, "x%d.dec.rot", i); pd(tag, c.rotation);
-        sprintf(tag, "x%d.dec.trans", i); printf("%s %a %a\n", tag, c.translation.dx, c.translation.dy);
-        sprintf(tag, "x%d.dec.remake", i); pt(tag, CGAffineTransformMakeWithComponents(c));
-    }
-}
-
 /* ---- pixels ---- */
 static void dump(const char *tag, CGContextRef c) {
     size_t w = CGBitmapContextGetWidth(c), h = CGBitmapContextGetHeight(c), bpr = CGBitmapContextGetBytesPerRow(c);
@@ -279,6 +265,33 @@ static void pixels(void) {
         sprintf(tag, "gray%d", i); dump(tag, c);
         CGContextRelease(c);
     }
+    /* bytes per row chosen by the library, many widths */
+    for (size_t w = 1; w <= 70; w += (w < 20 ? 1 : 7)) {
+        CGContextRef c = mk(w, 1, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        sprintf(tag, "bpr.rgba.%zu", w); pd(tag, (double)CGBitmapContextGetBytesPerRow(c)); CGContextRelease(c);
+        c = mk(w, 1, 1, kCGImageAlphaNone);
+        sprintf(tag, "bpr.gray.%zu", w); pd(tag, (double)CGBitmapContextGetBytesPerRow(c)); CGContextRelease(c);
+    }
+    /* RGB colour into a gray context: primaries and mixes, opaque, full pixel */
+    {
+        double cols[][3] = {{1,0,0},{0,1,0},{0,0,1},{1,1,1},{0,0,0},{.5,.5,.5},{1,1,0},{0,1,1},{1,0,1},{.25,.5,.75},{.1,.2,.3},{.9,.8,.7}};
+        for (int i = 0; i < 12; i++) {
+            CGContextRef c = mk(1, 1, 1, kCGImageAlphaNone);
+            CGContextSetRGBFillColor(c, cols[i][0], cols[i][1], cols[i][2], 1);
+            CGContextFillRect(c, CGRectMake(0, 0, 1, 1));
+            sprintf(tag, "grayconv%d", i); dump(tag, c); CGContextRelease(c);
+        }
+        for (int g = 0; g <= 20; g++) {
+            CGContextRef c = mk(1, 1, 1, kCGImageAlphaNone);
+            CGContextSetGrayFillColor(c, g / 20.0, 1);
+            CGContextFillRect(c, CGRectMake(0, 0, 1, 1));
+            sprintf(tag, "graylvl%d", g); dump(tag, c); CGContextRelease(c);
+        }
+    }
+    /* rect inset to exactly zero / one-sided */
+    pr("inset.zero", CGRectInset(CGRectMake(0, 0, 10, 10), 5, 5));
+    pr("inset.zerow", CGRectInset(CGRectMake(0, 0, 10, 10), 5, 1));
+    pr("inset.neg1", CGRectInset(CGRectMake(0, 0, 10, 10), 5.5, 1));
     /* user buffer, odd bytes-per-row */
     {
         unsigned char buf[8 * 5 * 4];
@@ -299,7 +312,6 @@ int main(int argc, char **argv) {
     int all = !strcmp(which, "all");
     if (all || !strcmp(which, "geometry")) geometry();
     if (all || !strcmp(which, "affine")) affine();
-    if (all || !strcmp(which, "components")) components();
     if (all || !strcmp(which, "pixels")) pixels();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");

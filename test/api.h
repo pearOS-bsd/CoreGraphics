@@ -4,7 +4,7 @@
 #else
 #include "pcg.h"
 typedef pcg_float CGFloat; typedef pcg_point CGPoint; typedef pcg_size CGSize; typedef pcg_rect CGRect;
-typedef pcg_vector CGVector; typedef pcg_affine CGAffineTransform; typedef pcg_components CGAffineTransformComponents;
+typedef pcg_vector CGVector; typedef pcg_affine CGAffineTransform;
 typedef pcg_colorspace_ref CGColorSpaceRef; typedef pcg_context_ref CGContextRef; typedef pcg_bitmap_info CGBitmapInfo;
 typedef pcg_rect_edge CGRectEdge;
 enum { CGRectMinXEdge = 0, CGRectMinYEdge, CGRectMaxXEdge, CGRectMaxYEdge };

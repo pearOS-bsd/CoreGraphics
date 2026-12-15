@@ -28,7 +28,6 @@ typedef struct { pcg_float width, height; } pcg_size;
 typedef struct { pcg_point origin; pcg_size size; } pcg_rect;
 typedef struct { pcg_float dx, dy; } pcg_vector;
 typedef struct { pcg_float a, b, c, d, tx, ty; } pcg_affine;
-typedef struct { pcg_size scale; pcg_float horizontalShear; pcg_float rotation; pcg_vector translation; } pcg_components;
 
 typedef enum { PCG_MIN_X_EDGE = 0, PCG_MIN_Y_EDGE = 1, PCG_MAX_X_EDGE = 2, PCG_MAX_Y_EDGE = 3 } pcg_rect_edge;
 

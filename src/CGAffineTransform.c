@@ -29,8 +29,14 @@ PCG_EXPORT pcg_affine PCG(CGAffineTransformConcat)(pcg_affine t1, pcg_affine t2)
         t1.tx * t2.a + t1.ty * t2.c + t2.tx,
         t1.tx * t2.b + t1.ty * t2.d + t2.ty};
 }
+/* Apple evaluates these as t.tx + tx*a + ty*c left to right with fused multiply-add on arm64; the same source
+ * expression compiled by clang with default contraction gives the same bits. */
 PCG_EXPORT pcg_affine PCG(CGAffineTransformTranslate)(pcg_affine t, pcg_float tx, pcg_float ty) {
-    PCG_CALL(); return PCG(CGAffineTransformConcat)((pcg_affine){1, 0, 0, 1, tx, ty}, t);
+    PCG_CALL();
+    pcg_affine r = t;
+    r.tx = t.tx + tx * t.a + ty * t.c;
+    r.ty = t.ty + tx * t.b + ty * t.d;
+    return r;
 }
 PCG_EXPORT pcg_affine PCG(CGAffineTransformScale)(pcg_affine t, pcg_float sx, pcg_float sy) {
     PCG_CALL(); return PCG(CGAffineTransformConcat)((pcg_affine){sx, 0, 0, sy, 0, 0}, t);
@@ -42,10 +48,11 @@ PCG_EXPORT pcg_affine PCG(CGAffineTransformInvert)(pcg_affine t) {
     PCG_CALL();
     pcg_float det = t.a * t.d - t.b * t.c;
     if (det == 0) return t;
-    return (pcg_affine){
-        t.d / det, -t.b / det, -t.c / det, t.a / det,
-        (t.c * t.ty - t.d * t.tx) / det,
-        (t.b * t.tx - t.a * t.ty) / det};
+    pcg_float inv = 1 / det; /* measured: multiply by the reciprocal, not divide (1e-10 scale, 1e-160 scale cases) */
+    pcg_affine r = {t.d * inv, -t.b * inv, -t.c * inv, t.a * inv, 0, 0};
+    r.tx = -(t.tx * r.a + t.ty * r.c);
+    r.ty = -(t.tx * r.b + t.ty * r.d);
+    return r;
 }
 PCG_EXPORT pcg_point PCG(CGPointApplyAffineTransform)(pcg_point p, pcg_affine t) {
     PCG_CALL(); return (pcg_point){t.a * p.x + t.c * p.y + t.tx, t.b * p.x + t.d * p.y + t.ty};
@@ -55,8 +62,7 @@ PCG_EXPORT pcg_size PCG(CGSizeApplyAffineTransform)(pcg_size s, pcg_affine t) {
 }
 PCG_EXPORT pcg_rect PCG(CGRectApplyAffineTransform)(pcg_rect r, pcg_affine t) {
     PCG_CALL();
-    if (PCG(CGRectIsNull)(r)) return r;
-    if (PCG(CGAffineTransformIsIdentity)(t)) return r;
+    if (PCG(CGRectIsNull)(r) || PCG(CGRectIsInfinite)(r)) return r; /* measured: infinite stays infinite */
     pcg_rect s = PCG(CGRectStandardize)(r);
     pcg_float x0 = s.origin.x, y0 = s.origin.y, x1 = x0 + s.size.width, y1 = y0 + s.size.height;
     pcg_point p[4] = {{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}};
@@ -69,24 +75,4 @@ PCG_EXPORT pcg_rect PCG(CGRectApplyAffineTransform)(pcg_rect r, pcg_affine t) {
         if (q.y > maxy) maxy = q.y;
     }
     return (pcg_rect){{minx, miny}, {maxx - minx, maxy - miny}};
-}
-PCG_EXPORT pcg_affine PCG(CGAffineTransformMakeWithComponents)(pcg_components c) {
-    PCG_CALL();
-    pcg_affine t = {1, 0, 0, 1, c.translation.dx, c.translation.dy};
-    t = PCG(CGAffineTransformRotate)(t, c.rotation);
-    if (c.horizontalShear != 0) t = PCG(CGAffineTransformConcat)((pcg_affine){1, 0, c.horizontalShear, 1, 0, 0}, t);
-    return PCG(CGAffineTransformScale)(t, c.scale.width, c.scale.height);
-}
-PCG_EXPORT pcg_components PCG(CGAffineTransformDecompose)(pcg_affine t) {
-    PCG_CALL();
-    pcg_components o;
-    pcg_float sx = sqrt(t.a * t.a + t.b * t.b);
-    pcg_float det = t.a * t.d - t.b * t.c;
-    pcg_float sy = sx != 0 ? det / sx : sqrt(t.c * t.c + t.d * t.d);
-    pcg_float shear = sx != 0 ? (t.a * t.c + t.b * t.d) / (sx * sy) : 0;
-    o.scale = (pcg_size){sx, sy};
-    o.horizontalShear = shear;
-    o.rotation = atan2(t.b, t.a);
-    o.translation = (pcg_vector){t.tx, t.ty};
-    return o;
 }

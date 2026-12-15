@@ -50,6 +50,7 @@ PCG_EXPORT pcg_rect PCG(CGRectInset)(pcg_rect r, pcg_float dx, pcg_float dy) {
     if (PCG(CGRectIsNull)(r)) return r;
     r = PCG(CGRectStandardize)(r);
     r.origin.x += dx; r.origin.y += dy; r.size.width -= 2 * dx; r.size.height -= 2 * dy;
+    if (r.size.width < 0 || r.size.height < 0) return NULLR; /* measured: Apple returns CGRectNull */
     return r;
 }
 PCG_EXPORT pcg_rect PCG(CGRectOffset)(pcg_rect r, pcg_float dx, pcg_float dy) {
@@ -62,7 +63,6 @@ PCG_EXPORT pcg_rect PCG(CGRectOffset)(pcg_rect r, pcg_float dx, pcg_float dy) {
 PCG_EXPORT pcg_rect PCG(CGRectIntegral)(pcg_rect r) {
     PCG_CALL();
     if (PCG(CGRectIsNull)(r)) return r;
-    if (r.size.width == 0 || r.size.height == 0) { /* empty */ }
     r = PCG(CGRectStandardize)(r);
     pcg_float x0 = floor(r.origin.x), y0 = floor(r.origin.y);
     pcg_float x1 = ceil(r.origin.x + r.size.width), y1 = ceil(r.origin.y + r.size.height);
@@ -88,14 +88,21 @@ PCG_EXPORT pcg_rect PCG(CGRectIntersection)(pcg_rect a, pcg_rect b) {
     if (x1 < x0 || y1 < y0) return NULLR;
     return (pcg_rect){{x0, y0}, {x1 - x0, y1 - y0}};
 }
+/* Measured: touching rects do not intersect; an empty rect (or one whose float edges coincide) inside the other does. */
 PCG_EXPORT bool PCG(CGRectIntersectsRect)(pcg_rect a, pcg_rect b) {
     PCG_CALL();
-    return !PCG(CGRectIsNull)(PCG(CGRectIntersection)(a, b));
+    pcg_rect i = PCG(CGRectIntersection)(a, b);
+    if (PCG(CGRectIsNull)(i)) return false;
+    bool degx = PCG(CGRectGetMinX)(a) == PCG(CGRectGetMaxX)(a) || PCG(CGRectGetMinX)(b) == PCG(CGRectGetMaxX)(b);
+    bool degy = PCG(CGRectGetMinY)(a) == PCG(CGRectGetMaxY)(a) || PCG(CGRectGetMinY)(b) == PCG(CGRectGetMaxY)(b);
+    return (i.size.width > 0 || degx) && (i.size.height > 0 || degy);
 }
 PCG_EXPORT bool PCG(CGRectContainsRect)(pcg_rect a, pcg_rect b) {
     PCG_CALL();
-    pcg_rect u = PCG(CGRectUnion)(a, b);
-    return PCG(CGRectEqualToRect)(u, a);
+    if (PCG(CGRectIsNull)(a)) return false;
+    if (PCG(CGRectIsNull)(b)) return true;
+    return PCG(CGRectGetMinX)(b) >= PCG(CGRectGetMinX)(a) && PCG(CGRectGetMaxX)(b) <= PCG(CGRectGetMaxX)(a) &&
+           PCG(CGRectGetMinY)(b) >= PCG(CGRectGetMinY)(a) && PCG(CGRectGetMaxY)(b) <= PCG(CGRectGetMaxY)(a);
 }
 PCG_EXPORT bool PCG(CGRectContainsPoint)(pcg_rect r, pcg_point p) {
     PCG_CALL();
@@ -106,6 +113,7 @@ PCG_EXPORT void PCG(CGRectDivide)(pcg_rect rect, pcg_rect *slice, pcg_rect *rema
     PCG_CALL();
     pcg_rect r = PCG(CGRectStandardize)(rect), s = r, rem = r;
     if (PCG(CGRectIsNull)(rect)) { *slice = NULLR; *remainder = NULLR; return; }
+    if (amount < 0) amount = 0; /* measured: a negative amount gives an empty slice */
     switch (edge) {
     case PCG_MIN_X_EDGE:
         if (amount > r.size.width) amount = r.size.width;

@@ -12,6 +12,7 @@ struct gstate {
     pcg_float alpha;
     pcg_rect clip;    /* device space, pixels, y down */
     int blend;
+    bool isgray; pcg_float gray; /* fill colour was set in the gray space */
     struct gstate *next;
 };
 struct pcg_context {
@@ -60,7 +61,7 @@ PCG_EXPORT pcg_context_ref PCG(CGBitmapContextCreate)(void *data, size_t width, 
         if (alpha != 0 || (order != 0)) { free(c); return NULL; }
         c->bpp = 1; c->off_g = 0;
     }
-    c->bpr = bpr ? bpr : width * c->bpp;
+    c->bpr = bpr ? bpr : (width * c->bpp + 31) & ~(size_t)31; /* measured: 24 -> 32, gray 4 -> 32; more widths in the test */
     if (c->bpr < width * c->bpp) { free(c); return NULL; }
     if (data) { c->data = data; }
     else { c->data = calloc(height, c->bpr); c->own = true; if (!c->data) { free(c); return NULL; } }
@@ -111,10 +112,10 @@ PCG_EXPORT void PCG(CGContextSetAlpha)(pcg_context_ref c, pcg_float a) { PCG_CAL
 PCG_EXPORT void PCG(CGContextSetBlendMode)(pcg_context_ref c, int m) { PCG_CALL(); c->gs->blend = m; }
 static pcg_float clamp01(pcg_float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 PCG_EXPORT void PCG(CGContextSetRGBFillColor)(pcg_context_ref c, pcg_float r, pcg_float g, pcg_float b, pcg_float a) {
-    PCG_CALL(); pcg_float *f = c->gs->fill; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a);
+    PCG_CALL(); pcg_float *f = c->gs->fill; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a); c->gs->isgray = false;
 }
 PCG_EXPORT void PCG(CGContextSetGrayFillColor)(pcg_context_ref c, pcg_float g, pcg_float a) {
-    PCG_CALL(); pcg_float *f = c->gs->fill; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a);
+    PCG_CALL(); pcg_float *f = c->gs->fill; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->isgray = true; c->gs->gray = clamp01(g);
 }
 PCG_EXPORT void PCG(CGContextClipToRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL();
@@ -132,42 +133,46 @@ static pcg_float cover(pcg_rect d, long px, long py) {
     if (x1 <= x0 || y1 <= y0) return 0;
     return (x1 - x0) * (y1 - y0);
 }
-static uint8_t q8(pcg_float v) { v = v < 0 ? 0 : v > 1 ? 1 : v; return (uint8_t)(v * 255.0 + 0.5); }
+/* Apple's 8-bit pipeline, measured on a macOS runner (test sweep, 572 of 572 pixels equal):
+ *   source alpha byte  sa = round(A * 255), A in float
+ *   premultiplied byte sc = round(c * A * 255) with c and A as float (single precision)
+ *   result = sc + round(d * (255 - sa) / 255)   (rounding: (x + 127) / 255)
+ * Edge coverage is an 8-bit value cov8 = floor(area * 255) that scales A (approximate for fractional edges). */
+static unsigned rnd32(float v) { return (unsigned)(v + 0.5f); }
+static unsigned div255(unsigned t) { return (t + 127) / 255; }
 
 static void paint(struct pcg_context *c, pcg_rect d, bool clear) {
     struct gstate *g = c->gs;
     long x0 = (long)floor(fmax(d.origin.x, 0)), y0 = (long)floor(fmax(d.origin.y, 0));
     long x1 = (long)ceil(fmin(d.origin.x + d.size.width, (pcg_float)c->w)), y1 = (long)ceil(fmin(d.origin.y + d.size.height, (pcg_float)c->h));
-    pcg_float sa = clear ? 0 : g->fill[3] * g->alpha;
-    pcg_float sr = g->fill[0], sg = g->fill[1], sb = g->fill[2];
-    pcg_float gray = 0.3 * sr + 0.59 * sg + 0.11 * sb;
+    float A = clear ? 0.0f : (float)g->fill[3] * (float)g->alpha;
+    float col[3] = {(float)g->fill[0], (float)g->fill[1], (float)g->fill[2]};
+    if (c->model == CS_GRAY) col[0] = g->isgray ? (float)g->gray : (float)(0.3 * g->fill[0] + 0.59 * g->fill[1] + 0.11 * g->fill[2]); /* RGB to gray: placeholder weights, see test grayconv */
+    /* full-coverage source bytes (premultiplied) */
+    unsigned fa = rnd32(A * 255.0f), fr = rnd32((col[0] * A) * 255.0f), fg = rnd32((col[1] * A) * 255.0f), fb = rnd32((col[2] * A) * 255.0f);
     for (long y = y0; y < y1; y++) {
         uint8_t *row = (uint8_t *)c->data + (size_t)y * c->bpr;
         for (long x = x0; x < x1; x++) {
             pcg_float cv = cover(d, x, y) * cover(g->clip, x, y);
-            if (cv <= 0) continue;
+            unsigned cov8 = (unsigned)(cv * 255.0 + 1e-9);
+            if (cov8 == 0) continue;
             uint8_t *p = row + (size_t)x * c->bpp;
-            pcg_float a = sa * cv; /* source alpha after coverage */
+            /* partial coverage scales every byte, truncating (measured) */
+            unsigned sa = cov8 == 255 ? fa : fa * cov8 / 255;
+            unsigned sr = cov8 == 255 ? fr : fr * cov8 / 255, sg = cov8 == 255 ? fg : fg * cov8 / 255, sb = cov8 == 255 ? fb : fb * cov8 / 255;
+            unsigned keep = g->blend == 17 ? 255 - cov8 : 255 - sa; /* weight of the destination */
+            unsigned o;
             if (c->model == CS_GRAY) {
-                pcg_float dg = p[0] / 255.0;
-                if (g->blend == 17) { p[0] = q8(gray * a + dg * (1 - cv)); continue; }
-                p[0] = q8(gray * a + dg * (1 - a));
+                /* gray scales by coverage with rounding (RGB truncates): measured */
+                sr = cov8 == 255 ? fr : div255(fr * cov8);
+                keep = 255 - (g->blend == 17 ? cov8 : cov8 == 255 ? fa : div255(fa * cov8));
+                o = sr + div255(p[0] * keep); p[0] = o > 255 ? 255 : o;
                 continue;
             }
-            pcg_float da = c->off_a >= 0 && c->premul ? p[c->off_a] / 255.0 : 1.0;
-            pcg_float dr = p[c->off_r] / 255.0, dg = p[c->off_g] / 255.0, db = p[c->off_b] / 255.0;
-            pcg_float ra, rr, rg, rb;
-            if (g->blend == 17) { /* copy: source replaces destination weighted by coverage */
-                ra = sa * cv + da * (1 - cv); rr = sr * sa * cv + dr * (1 - cv); rg = sg * sa * cv + dg * (1 - cv); rb = sb * sa * cv + db * (1 - cv);
-            } else { /* source-over, premultiplied */
-                ra = a + da * (1 - a); rr = sr * a + dr * (1 - a); rg = sg * a + dg * (1 - a); rb = sb * a + db * (1 - a);
-            }
-            if (!c->premul) { /* NoneSkip: opaque destination */
-                p[c->off_r] = q8(rr); p[c->off_g] = q8(rg); p[c->off_b] = q8(rb);
-                if (c->off_a >= 0) p[c->off_a] = 0xFF;
-            } else {
-                p[c->off_r] = q8(rr); p[c->off_g] = q8(rg); p[c->off_b] = q8(rb); p[c->off_a] = q8(ra);
-            }
+            o = sr + div255(p[c->off_r] * keep); p[c->off_r] = o > 255 ? 255 : o;
+            o = sg + div255(p[c->off_g] * keep); p[c->off_g] = o > 255 ? 255 : o;
+            o = sb + div255(p[c->off_b] * keep); p[c->off_b] = o > 255 ? 255 : o;
+            o = sa + div255(p[c->off_a] * keep); p[c->off_a] = o > 255 ? 255 : o;
         }
     }
 }

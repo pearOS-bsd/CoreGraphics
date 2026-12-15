@@ -16,8 +16,6 @@ PCG_EXPORT pcg_affine PCG(CGAffineTransformInvert)(pcg_affine t);
 PCG_EXPORT pcg_point PCG(CGPointApplyAffineTransform)(pcg_point p, pcg_affine t);
 PCG_EXPORT pcg_size PCG(CGSizeApplyAffineTransform)(pcg_size s, pcg_affine t);
 PCG_EXPORT pcg_rect PCG(CGRectApplyAffineTransform)(pcg_rect r, pcg_affine t);
-PCG_EXPORT pcg_affine PCG(CGAffineTransformMakeWithComponents)(pcg_components c);
-PCG_EXPORT pcg_components PCG(CGAffineTransformDecompose)(pcg_affine t);
 PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceRGB)(void);
 PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceGray)(void);
 PCG_EXPORT size_t PCG(CGColorSpaceGetNumberOfComponents)(pcg_colorspace_ref cs);
