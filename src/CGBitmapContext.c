@@ -141,13 +141,22 @@ static pcg_float cover(pcg_rect d, long px, long py) {
 static unsigned rnd32(float v) { return (unsigned)(v + 0.5f); }
 static unsigned div255(unsigned t) { return (t + 127) / 255; }
 
+/* DeviceRGB to DeviceGray: luminance of the D50 sRGB matrix row (0.2225, 0.7169, 0.0606) in linear light with the sRGB
+ * curve both ways.  Fits 12 of 12 measured colours exactly (test grayconv). */
+static double srgb_dec(double v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
+static double srgb_enc(double v) { return v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055; }
+static float to_gray(const pcg_float *rgb) {
+    double y = 0.2225045 * srgb_dec(rgb[0]) + 0.7168786 * srgb_dec(rgb[1]) + 0.0606169 * srgb_dec(rgb[2]);
+    return (float)srgb_enc(y);
+}
+
 static void paint(struct pcg_context *c, pcg_rect d, bool clear) {
     struct gstate *g = c->gs;
     long x0 = (long)floor(fmax(d.origin.x, 0)), y0 = (long)floor(fmax(d.origin.y, 0));
     long x1 = (long)ceil(fmin(d.origin.x + d.size.width, (pcg_float)c->w)), y1 = (long)ceil(fmin(d.origin.y + d.size.height, (pcg_float)c->h));
     float A = clear ? 0.0f : (float)g->fill[3] * (float)g->alpha;
     float col[3] = {(float)g->fill[0], (float)g->fill[1], (float)g->fill[2]};
-    if (c->model == CS_GRAY) col[0] = g->isgray ? (float)g->gray : (float)(0.3 * g->fill[0] + 0.59 * g->fill[1] + 0.11 * g->fill[2]); /* RGB to gray: placeholder weights, see test grayconv */
+    if (c->model == CS_GRAY) col[0] = g->isgray ? (float)g->gray : to_gray(g->fill); /* RGB to gray */
     /* full-coverage source bytes (premultiplied) */
     unsigned fa = rnd32(A * 255.0f), fr = rnd32((col[0] * A) * 255.0f), fg = rnd32((col[1] * A) * 255.0f), fb = rnd32((col[2] * A) * 255.0f);
     for (long y = y0; y < y1; y++) {
