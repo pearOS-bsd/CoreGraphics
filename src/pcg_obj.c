@@ -1,0 +1,46 @@
+#include "pcg_obj.h"
+
+static struct { const char *name; void (*fin)(void *); bool (*eq)(const void *, const void *); unsigned long id; } cls[PCG_CLS_COUNT];
+
+void pcg_obj_class(int c, const char *name, void (*fin)(void *), bool (*eq)(const void *, const void *)) {
+    cls[c].name = name; cls[c].fin = fin; cls[c].eq = eq;
+}
+
+#ifdef PCG_USE_CF
+#define TRAMP(n) static void fin##n(CFTypeRef o) { if (cls[n].fin) cls[n].fin((void *)o); } \
+                 static Boolean eq##n(CFTypeRef a, CFTypeRef b) { return cls[n].eq ? cls[n].eq(a, b) : a == b; } \
+                 static CFHashCode hash##n(CFTypeRef a) { return (CFHashCode)(uintptr_t)a >> 4; }
+TRAMP(0) TRAMP(1) TRAMP(2) TRAMP(3)
+static void (*const fins[])(CFTypeRef) = {fin0, fin1, fin2, fin3};
+static Boolean (*const eqs[])(CFTypeRef, CFTypeRef) = {eq0, eq1, eq2, eq3};
+static CFHashCode (*const hashes[])(CFTypeRef) = {hash0, hash1, hash2, hash3};
+
+unsigned long pcg_obj_typeid(int c) {
+    if (!cls[c].id) {
+        CFRuntimeClass rc;
+        memset(&rc, 0, sizeof rc);
+        rc.version = 0; rc.className = cls[c].name; rc.finalize = fins[c]; rc.equal = eqs[c]; rc.hash = hashes[c];
+        cls[c].id = _CFRuntimeRegisterClass(&rc);
+    }
+    return cls[c].id;
+}
+void *pcg_obj_new(int c, size_t size) {
+    return (void *)_CFRuntimeCreateInstance(kCFAllocatorDefault, pcg_obj_typeid(c), (CFIndex)(size - sizeof(CFRuntimeBase)), NULL);
+}
+void *pcg_obj_retain(void *o) { return o ? (void *)CFRetain(o) : NULL; }
+void pcg_obj_release(void *o) { if (o) CFRelease(o); }
+#else
+unsigned long pcg_obj_typeid(int c) { return (unsigned long)c + 1; }
+struct hdr { int rc; int cls; };
+void *pcg_obj_new(int c, size_t size) {
+    struct hdr *h = calloc(1, size);
+    if (h) { h->rc = 1; h->cls = c; }
+    return h;
+}
+void *pcg_obj_retain(void *o) { if (o) __atomic_add_fetch(&((struct hdr *)o)->rc, 1, __ATOMIC_RELAXED); return o; }
+void pcg_obj_release(void *o) {
+    struct hdr *h = o;
+    if (!h) return;
+    if (__atomic_sub_fetch(&h->rc, 1, __ATOMIC_ACQ_REL) == 0) { if (cls[h->cls].fin) cls[h->cls].fin(o); free(o); }
+}
+#endif

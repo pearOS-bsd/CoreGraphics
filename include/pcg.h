@@ -39,6 +39,11 @@ extern volatile unsigned long pcg_calls;
 /* ---- colour spaces and bitmap contexts (slice) ---- */
 typedef struct pcg_colorspace *pcg_colorspace_ref;
 typedef struct pcg_context *pcg_context_ref;
+typedef struct pcg_color *pcg_color_ref;
+typedef struct pcg_path *pcg_path_ref;
+typedef const void *pcg_cf;  /* CFStringRef and other CF types: same ABI, header-free */
+typedef struct { int type; pcg_point *points; } pcg_path_element;
+typedef void (*pcg_path_applier)(void *info, const pcg_path_element *element);
 typedef uint32_t pcg_bitmap_info;
 #include "pcg_decls.h"
 #endif

@@ -7,6 +7,9 @@ typedef pcg_float CGFloat; typedef pcg_point CGPoint; typedef pcg_size CGSize; t
 typedef pcg_vector CGVector; typedef pcg_affine CGAffineTransform;
 typedef pcg_colorspace_ref CGColorSpaceRef; typedef pcg_context_ref CGContextRef; typedef pcg_bitmap_info CGBitmapInfo;
 typedef pcg_rect_edge CGRectEdge;
+typedef pcg_color_ref CGColorRef; typedef pcg_path_ref CGPathRef; typedef pcg_path_ref CGMutablePathRef;
+typedef pcg_path_element CGPathElement; typedef pcg_path_applier CGPathApplierFunction;
+enum { kCGPathElementMoveToPoint = 0, kCGPathElementAddLineToPoint, kCGPathElementAddQuadCurveToPoint, kCGPathElementAddCurveToPoint, kCGPathElementCloseSubpath };
 enum { CGRectMinXEdge = 0, CGRectMinYEdge, CGRectMaxXEdge, CGRectMaxYEdge };
 enum { kCGImageAlphaNone = 0, kCGImageAlphaPremultipliedLast = 1, kCGImageAlphaPremultipliedFirst = 2,
        kCGImageAlphaNoneSkipLast = 5, kCGImageAlphaNoneSkipFirst = 6 };

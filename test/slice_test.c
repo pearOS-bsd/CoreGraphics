@@ -4,8 +4,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#ifdef PCG_APPLE_TEST
 #include <dlfcn.h>
+#if defined(PCG_APPLE_TEST) || defined(PCG_HAVE_CF)
+#include <CoreFoundation/CoreFoundation.h>
+#define HAVE_CF 1
 #endif
 
 static void pd(const char *tag, double v) { printf("%s %a\n", tag, v); }
@@ -307,12 +309,208 @@ static void pixels(void) {
     }
 }
 
+
+/* ---- paths ---- */
+struct pdump { const char *tag; int n; };
+static void pcb(void *info, const CGPathElement *e) {
+    struct pdump *d = info;
+    static const int np[] = {1, 1, 2, 3, 0};
+    printf("%s.el%d %d", d->tag, d->n++, (int)e->type);
+    for (int i = 0; i < np[e->type]; i++) printf(" %a %a", e->points[i].x, e->points[i].y);
+    printf("\n");
+}
+static void dumppath(const char *tag, CGPathRef p) {
+    struct pdump d = {tag, 0};
+    CGPathApply(p, &d, pcb);
+    char t[128];
+    sprintf(t, "%s.count", tag); pd(t, d.n);
+    sprintf(t, "%s.isempty", tag); pb(t, CGPathIsEmpty(p));
+    sprintf(t, "%s.cur", tag); pp(t, CGPathGetCurrentPoint(p));
+    sprintf(t, "%s.bbox", tag); pr(t, CGPathGetBoundingBox(p));
+    sprintf(t, "%s.pathbbox", tag); pr(t, CGPathGetPathBoundingBox(p));
+}
+static void paths(void) {
+    char tag[96];
+    CGMutablePathRef p = CGPathCreateMutable();
+    dumppath("p.empty", p);
+    CGPathCloseSubpath(p); dumppath("p.closeempty", p);
+    CGPathRelease(p);
+    p = CGPathCreateMutable();
+    CGPathAddLineToPoint(p, NULL, 3, 4); dumppath("p.linefirst", p);
+    CGPathMoveToPoint(p, NULL, 1, 1); CGPathMoveToPoint(p, NULL, 2, 2); dumppath("p.movemove", p);
+    CGPathAddLineToPoint(p, NULL, 5, 2); CGPathAddQuadCurveToPoint(p, NULL, 6, 5, 8, 2);
+    CGPathAddCurveToPoint(p, NULL, 9, -4, 12, 6, 14, 1); dumppath("p.mixed", p);
+    CGPathCloseSubpath(p); dumppath("p.closed", p);
+    CGPathCloseSubpath(p); dumppath("p.closedtwice", p);
+    CGPathAddLineToPoint(p, NULL, 20, 20); dumppath("p.afterclose", p);
+    CGPathRef cp = CGPathCreateCopy(p);
+    pb("p.copy.equal", CGPathEqualToPath(cp, p));
+    CGPathMoveToPoint(p, NULL, 0, 0);
+    pb("p.copy.differs", CGPathEqualToPath(cp, p));
+    CGPathRelease(cp); CGPathRelease(p);
+    p = CGPathCreateMutable();
+    CGPathAddCurveToPoint(p, NULL, 1, 2, 3, 4, 5, 6); dumppath("p.curvefirst", p);
+    CGPathRelease(p);
+    p = CGPathCreateMutable();
+    CGPathAddQuadCurveToPoint(p, NULL, 1, 2, 3, 4); dumppath("p.quadfirst", p);
+    CGPathRelease(p);
+    CGAffineTransform ms[] = {{1, 0, 0, 1, 10, 20}, {2, 0, 0, 3, 1, 1}, {0, 1, -1, 0, 5, 5}, {0.8660254037844386, 0.5, -0.5, 0.8660254037844386, 0, 0}};
+    for (int m = 0; m < 4; m++) {
+        p = CGPathCreateMutable();
+        CGPathMoveToPoint(p, &ms[m], 1, 2); CGPathAddLineToPoint(p, &ms[m], 4, 5);
+        CGPathAddCurveToPoint(p, &ms[m], 6, 0, 8, 9, 10, 3); CGPathAddQuadCurveToPoint(p, &ms[m], 1, 1, 0, 0);
+        sprintf(tag, "p.xf%d", m); dumppath(tag, p); CGPathRelease(p);
+    }
+    for (int i = 0; i < NR; i++) {
+        sprintf(tag, "p.rect%d", i);
+        CGPathRef r = CGPathCreateWithRect(rects[i], NULL); dumppath(tag, r); CGPathRelease(r);
+        sprintf(tag, "p.ellipse%d", i);
+        r = CGPathCreateWithEllipseInRect(rects[i], NULL); dumppath(tag, r); CGPathRelease(r);
+        sprintf(tag, "p.rrect%d", i);
+        r = CGPathCreateWithRoundedRect(rects[i], 2, 3, NULL); dumppath(tag, r); CGPathRelease(r);
+        sprintf(tag, "p.rrectbig%d", i);
+        r = CGPathCreateWithRoundedRect(rects[i], 100, 100, NULL); dumppath(tag, r); CGPathRelease(r);
+        sprintf(tag, "p.rrect0%d", i);
+        r = CGPathCreateWithRoundedRect(rects[i], 0, 0, NULL); dumppath(tag, r); CGPathRelease(r);
+    }
+    p = CGPathCreateMutable();
+    CGPathAddRect(p, &ms[1], CGRectMake(1, 2, 3, 4)); CGPathAddEllipseInRect(p, &ms[3], CGRectMake(0, 0, 10, 6));
+    dumppath("p.addmulti", p); CGPathRelease(p);
+    p = CGPathCreateMutable();
+    CGPoint lp[] = {{0, 0}, {4, 0}, {4, 3}, {1, 7}};
+    CGPathAddLines(p, NULL, lp, 4); dumppath("p.lines", p);
+    CGPathAddLines(p, NULL, lp, 0); dumppath("p.lines0", p);
+    CGMutablePathRef q = CGPathCreateMutable();
+    CGPathAddPath(q, &ms[0], p); dumppath("p.addpath", q);
+    CGPathRelease(q); CGPathRelease(p);
+    /* arcs */
+    double PI = 3.14159265358979323846;
+    double arcs[][3] = {{0, PI / 2, 0}, {0, PI / 2, 1}, {0, PI, 0}, {0, PI, 1}, {0, 2 * PI, 0}, {0, 2 * PI, 1}, {0, 4 * PI, 0},
+                        {PI / 4, 7 * PI / 4, 0}, {PI / 4, 7 * PI / 4, 1}, {1, -1, 0}, {1, -1, 1}, {0, 0, 0}, {0, 0, 1},
+                        {0, 1e-3, 0}, {0, 0.5, 0}, {0.3, 2.9, 0}, {-2, 2, 0}, {-2, 2, 1}, {3, -3, 0}, {PI, 0, 0}, {PI, 0, 1},
+                        {0, 3 * PI / 2, 0}, {0, 1.0001 * PI / 2, 0}, {PI / 2, PI / 2 + 2 * PI, 0}, {0, -PI / 2, 0}, {10, 20, 0}};
+    for (int i = 0; i < (int)(sizeof arcs / sizeof *arcs); i++) {
+        p = CGPathCreateMutable();
+        CGPathAddArc(p, NULL, 10, 20, 5, arcs[i][0], arcs[i][1], arcs[i][2] != 0);
+        sprintf(tag, "p.arc%d", i); dumppath(tag, p);
+        CGPathRelease(p);
+        p = CGPathCreateMutable();
+        CGPathMoveToPoint(p, NULL, 0, 0);
+        CGPathAddArc(p, &ms[1], 10, 20, 5, arcs[i][0], arcs[i][1], arcs[i][2] != 0);
+        sprintf(tag, "p.arcm%d", i); dumppath(tag, p);
+        CGPathRelease(p);
+    }
+    p = CGPathCreateMutable();
+    CGPathAddArc(p, NULL, 0, 0, -5, 0, 1, 0); dumppath("p.arcnegr", p);
+    CGPathAddArc(p, NULL, 0, 0, 0, 0, 1, 0); dumppath("p.arczeror", p);
+    CGPathRelease(p);
+}
+
+/* ---- colours ---- */
+#ifdef HAVE_CF
+static const char *cfs(const void *s, char *buf, size_t n) {
+    if (!s) return "NULL";
+    if (!CFStringGetCString((CFStringRef)s, buf, (CFIndex)n, kCFStringEncodingUTF8)) return "?";
+    return buf;
+}
+#endif
+static void colors(void) {
+    char tag[96];
+#ifdef HAVE_CF
+    char buf[128];
+#endif
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB(), gray = CGColorSpaceCreateDeviceGray();
+    pd("cs.rgb.ncomp", (double)CGColorSpaceGetNumberOfComponents(rgb));
+    pd("cs.gray.ncomp", (double)CGColorSpaceGetNumberOfComponents(gray));
+    pd("cs.rgb.model", (double)CGColorSpaceGetModel(rgb));
+    pd("cs.gray.model", (double)CGColorSpaceGetModel(gray));
+    pb("cs.rgb.same", CGColorSpaceCreateDeviceRGB() == rgb);
+    pb("cs.typeid.differs", CGColorSpaceGetTypeID() != CGColorGetTypeID() && CGPathGetTypeID() != CGContextGetTypeID());
+#ifdef HAVE_CF
+    printf("cs.rgb.name %s\n", cfs(CGColorSpaceGetName(rgb), buf, sizeof buf));
+    printf("cs.gray.name %s\n", cfs(CGColorSpaceGetName(gray), buf, sizeof buf));
+    const char *names[] = {"kCGColorSpaceGenericRGB", "kCGColorSpaceSRGB", "kCGColorSpaceGenericGray", "kCGColorSpaceDisplayP3",
+                           "kCGColorSpaceGenericGrayGamma2_2", "kCGColorSpaceGenericRGBLinear", "kCGColorSpaceLinearSRGB",
+                           "kCGColorSpaceExtendedSRGB", "kCGColorSpaceGenericCMYK", "NoSuchSpace"};
+    for (int i = 0; i < 10; i++) {
+        CFStringRef n = CFStringCreateWithCString(NULL, names[i], kCFStringEncodingUTF8);
+        CGColorSpaceRef cs = CGColorSpaceCreateWithName(n);
+        sprintf(tag, "cs.named.%s", names[i]);
+        printf("%s %d %d %d %s\n", tag, cs != NULL, cs ? (int)CGColorSpaceGetNumberOfComponents(cs) : -1, cs ? (int)CGColorSpaceGetModel(cs) : -9,
+               cs ? cfs(CGColorSpaceGetName(cs), buf, sizeof buf) : "-");
+        CGColorSpaceRelease(cs); CFRelease(n);
+    }
+    CFStringRef dn = CFStringCreateWithCString(NULL, "DeviceRGB", kCFStringEncodingUTF8);
+    pb("cs.named.DeviceRGB", CGColorSpaceCreateWithName(dn) != NULL);
+    CFRelease(dn);
+#endif
+    CGFloat c3[4] = {0.25, 0.5, 0.75, 0.5}, c1[2] = {0.4, 0.9};
+    CGColorRef a = CGColorCreate(rgb, c3), b = CGColorCreate(gray, c1), g1 = CGColorCreateGenericRGB(0.1, 0.2, 0.3, 0.4), g2 = CGColorCreateGenericGray(0.6, 0.7);
+    CGColorRef list[4] = {a, b, g1, g2};
+    for (int i = 0; i < 4; i++) {
+        size_t n = CGColorGetNumberOfComponents(list[i]);
+        sprintf(tag, "col%d.ncomp", i); pd(tag, (double)n);
+        const CGFloat *cc = CGColorGetComponents(list[i]);
+        for (size_t k = 0; k < n; k++) { sprintf(tag, "col%d.c%zu", i, k); pd(tag, cc[k]); }
+        sprintf(tag, "col%d.alpha", i); pd(tag, CGColorGetAlpha(list[i]));
+        sprintf(tag, "col%d.cs.ncomp", i); pd(tag, (double)CGColorSpaceGetNumberOfComponents(CGColorGetColorSpace(list[i])));
+#ifdef HAVE_CF
+        sprintf(tag, "col%d.cs.name", i); printf("%s %s\n", tag, cfs(CGColorSpaceGetName(CGColorGetColorSpace(list[i])), buf, sizeof buf));
+#endif
+        for (int j = 0; j < 4; j++) { sprintf(tag, "col%d.col%d.eq", i, j); pb(tag, CGColorEqualToColor(list[i], list[j])); }
+        CGColorRef w = CGColorCreateCopyWithAlpha(list[i], 0.125), cpy = CGColorCreateCopy(list[i]);
+        sprintf(tag, "col%d.withalpha", i); pd(tag, CGColorGetAlpha(w));
+        sprintf(tag, "col%d.copy.eq", i); pb(tag, CGColorEqualToColor(cpy, list[i]));
+        sprintf(tag, "col%d.withalpha.eq", i); pb(tag, CGColorEqualToColor(w, list[i]));
+        CGColorRelease(w); CGColorRelease(cpy);
+    }
+#ifdef HAVE_CF
+    pb("col.cfeq", CFEqual(a, CGColorCreate(rgb, c3)));
+    pd("col.retaincount.initial", (double)CFGetRetainCount(a));
+    CFRetain(a); pd("col.retaincount.after.cfretain", (double)CFGetRetainCount(a)); CGColorRelease(a);
+    pb("col.typeid", CFGetTypeID(a) == CGColorGetTypeID());
+    CGColorRef rr = CGColorRetain(a); pb("col.retain.same", rr == a); CGColorRelease(rr);
+    CGMutablePathRef pp_ = CGPathCreateMutable();
+    pb("path.typeid", CFGetTypeID(pp_) == CGPathGetTypeID());
+    CFRelease(pp_);
+    CGContextRef cx = mk(2, 2, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+    pb("ctx.typeid", CFGetTypeID(cx) == CGContextGetTypeID());
+    CFRelease(cx);
+#endif
+    /* generic colours into a DeviceRGB / gray bitmap: colour matching */
+    CGFloat vals[][4] = {{1, 0, 0, 1}, {0, 1, 0, 1}, {0, 0, 1, 1}, {0.5, 0.5, 0.5, 1}, {0.2, 0.4, 0.8, 1}, {0.9, 0.1, 0.5, 0.5}, {1, 1, 1, 1}, {0, 0, 0, 1}};
+    for (int i = 0; i < 8; i++) {
+        CGContextRef c = mk(1, 1, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        CGColorRef k = CGColorCreateGenericRGB(vals[i][0], vals[i][1], vals[i][2], vals[i][3]);
+        CGContextSetFillColorWithColor(c, k);
+        CGContextFillRect(c, CGRectMake(0, 0, 1, 1));
+        sprintf(tag, "genfill%d", i); dump(tag, c);
+        CGColorRelease(k); CGContextRelease(c);
+        c = mk(1, 1, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        k = CGColorCreate(rgb, vals[i]);
+        CGContextSetFillColorWithColor(c, k);
+        CGContextFillRect(c, CGRectMake(0, 0, 1, 1));
+        sprintf(tag, "devfill%d", i); dump(tag, c);
+        CGColorRelease(k); CGContextRelease(c);
+        c = mk(1, 1, 1, kCGImageAlphaNone);
+        k = CGColorCreateGenericGray(vals[i][0], 1);
+        CGContextSetFillColorWithColor(c, k);
+        CGContextFillRect(c, CGRectMake(0, 0, 1, 1));
+        sprintf(tag, "gengrayfill%d", i); dump(tag, c);
+        CGColorRelease(k); CGContextRelease(c);
+    }
+    CGColorRelease(a); CGColorRelease(b); CGColorRelease(g1); CGColorRelease(g2);
+    CGColorSpaceRelease(rgb); CGColorSpaceRelease(gray);
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
     if (all || !strcmp(which, "geometry")) geometry();
     if (all || !strcmp(which, "affine")) affine();
     if (all || !strcmp(which, "pixels")) pixels();
+    if (all || !strcmp(which, "paths")) paths();
+    if (all || !strcmp(which, "colors")) colors();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
     fprintf(stderr, "OVERRIDE %s calls=%lu\n", calls ? "ours-loaded" : "apple-only", calls ? *calls : 0UL);
