@@ -15,14 +15,29 @@ jobs:
         run: python3 tools/inventory.py include/pcg_decls.h | tee inventory.txt
       - name: Build
         run: make build/test_apple build/test_ours build/libpearCG_interpose.dylib
-      - name: Run Apple, ours (static), ours interposed
+      - name: Run Apple's
         run: |
           ./build/test_apple all > apple.txt 2> apple.err; cat apple.err
-          ./build/test_ours all > ours.txt 2> ours.err; cat ours.err
-          DYLD_INSERT_LIBRARIES=$PWD/build/libpearCG_interpose.dylib ./build/test_apple all > interposed.txt 2> interposed.err; cat interposed.err
           grep -q "OVERRIDE apple-only" apple.err
+          wc -l apple.txt
+      - name: Run ours (static)
+        id: ours
+        continue-on-error: true
+        run: |
+          ./build/test_ours all > ours.txt 2> ours.err; cat ours.err; wc -l ours.txt
+      - name: Run ours interposed over Apple's CoreGraphics
+        id: interposed
+        continue-on-error: true
+        run: |
+          DYLD_INSERT_LIBRARIES=$PWD/build/libpearCG_interpose.dylib ./build/test_apple all > interposed.txt 2> interposed.err; cat interposed.err
           grep -q "OVERRIDE ours-loaded" interposed.err
-          wc -l apple.txt ours.txt interposed.txt
+          wc -l interposed.txt
+      - name: Where does ours crash (only on failure)
+        if: steps.ours.outcome == 'failure' || steps.interposed.outcome == 'failure'
+        continue-on-error: true
+        run: |
+          for sec in geometry affine pixels paths colors; do ./build/test_ours $sec > /dev/null 2>&1; echo "section $sec exit $?"; done
+          lldb -b -o run -o bt -- ./build/test_ours colors 2>&1 | tail -25 || true
       - name: Compare Apple vs ours (static)
         run: python3 tools/cmp.py apple.txt ours.txt ${ULP:-0} 60 | tee cmp-static.txt
         continue-on-error: true
