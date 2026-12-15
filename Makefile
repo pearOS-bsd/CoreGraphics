@@ -1,6 +1,6 @@
 # Build and test the CoreGraphics slice.  BSD-2-Clause.
 CC ?= cc
-CFLAGS ?= -O1 -std=gnu11 -Wall -Wextra
+CFLAGS ?= -O1 -g -std=gnu11 -Wall -Wextra
 SRC = src/CGGeometry.c src/CGAffineTransform.c src/CGColorSpace.c src/CGColor.c src/CGPath.c src/CGBitmapContext.c src/pcg_obj.c
 OBJS = $(patsubst src/%.c,$(OUT)/%.o,$(SRC))
 # on a Mac (or any system with CoreFoundation) the objects are real CF objects

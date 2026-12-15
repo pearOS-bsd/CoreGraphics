@@ -37,7 +37,7 @@ jobs:
         continue-on-error: true
         run: |
           for sec in geometry affine pixels paths colors; do ./build/test_ours $sec > /dev/null 2>&1; echo "section $sec exit $?"; done
-          lldb -b -o run -o bt -- ./build/test_ours colors 2>&1 | tail -25 || true
+          lldb -b -o run -o bt -- ./build/test_ours pixels 2>&1 | tail -30 || true
       - name: Compare Apple vs ours (static)
         run: python3 tools/cmp.py apple.txt ours.txt ${ULP:-0} 60 | tee cmp-static.txt
         continue-on-error: true
