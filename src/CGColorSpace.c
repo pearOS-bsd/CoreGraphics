@@ -56,4 +56,7 @@ PCG_EXPORT pcg_cf PCG(CGColorSpaceGetName)(pcg_colorspace_ref cs) {
     if (!m->namestr) m->namestr = CFStringCreateWithCString(NULL, cs->name, kCFStringEncodingUTF8); /* borrowed by callers, as Apple's */
     return m->namestr;
 }
+#else /* no CoreFoundation: names are CFStrings, so these cannot work */
+PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateWithName)(pcg_cf name) { PCG_CALL(); (void)name; return NULL; }
+PCG_EXPORT pcg_cf PCG(CGColorSpaceGetName)(pcg_colorspace_ref cs) { PCG_CALL(); (void)cs; return NULL; }
 #endif
