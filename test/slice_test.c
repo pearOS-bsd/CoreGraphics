@@ -288,6 +288,36 @@ static void pixels(void) {
             sprintf(tag, "graylvl%d", g); dump(tag, c); CGContextRelease(c);
         }
     }
+    /* coverage of a single pixel by rectangles of fractional size (alpha byte, white, A=1) */
+    {
+        double offs[] = {0, 0.1, 0.25, 0.5, 0.75, 1.0 / 3};
+        for (int oi = 0; oi < 6; oi++)
+            for (int k = 0; k <= 64; k++) {
+                double w = k / 64.0 * 1.5;
+                CGContextRef c = mk(3, 3, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+                CGContextSetRGBFillColor(c, 1, 1, 1, 1);
+                CGContextFillRect(c, CGRectMake(offs[oi], 0, w, 3));      /* x only: columns */
+                unsigned char *d = CGBitmapContextGetData(c);
+                sprintf(tag, "covx.%d.%d", oi, k); printf("%s %02x %02x %02x\n", tag, d[3], d[7], d[11]);
+                CGContextRelease(c);
+                c = mk(3, 3, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+                CGContextSetRGBFillColor(c, 1, 1, 1, 1);
+                CGContextFillRect(c, CGRectMake(0, offs[oi], 3, w));      /* y only: rows (bottom row = user y 0..1) */
+                d = CGBitmapContextGetData(c); size_t bpr = CGBitmapContextGetBytesPerRow(c);
+                sprintf(tag, "covy.%d.%d", oi, k); printf("%s %02x %02x %02x\n", tag, d[3 + 2 * bpr], d[3 + 1 * bpr], d[3]);
+                CGContextRelease(c);
+            }
+        /* two-dimensional: w x h boxes inside one pixel */
+        for (int a = 1; a <= 16; a++)
+            for (int b = 1; b <= 16; b++) {
+                CGContextRef c = mk(2, 2, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+                CGContextSetRGBFillColor(c, 1, 1, 1, 1);
+                CGContextFillRect(c, CGRectMake(0.25, 0.25, a / 16.0 * 0.75, b / 16.0 * 0.75));
+                unsigned char *d = CGBitmapContextGetData(c); size_t bpr = CGBitmapContextGetBytesPerRow(c);
+                sprintf(tag, "covxy.%d.%d", a, b); printf("%s %02x\n", tag, d[3 + 1 * bpr]);
+                CGContextRelease(c);
+            }
+    }
     /* rect inset to exactly zero / one-sided */
     pr("inset.zero", CGRectInset(CGRectMake(0, 0, 10, 10), 5, 5));
     pr("inset.zerow", CGRectInset(CGRectMake(0, 0, 10, 10), 5, 1));
