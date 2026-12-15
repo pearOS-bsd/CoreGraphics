@@ -14,6 +14,8 @@ struct gstate {
     pcg_rect clip;    /* device space, pixels, y down */
     int blend;
     bool isgray; pcg_float gray; /* fill colour was set in the gray space */
+    pcg_float stroke[4]; bool sisgray; pcg_float sgray;
+    pcg_float lw, miter; int cap, join; /* line width (user space), miter limit, cap 0 butt 1 round 2 square, join 0 miter 1 round 2 bevel */
     struct gstate *next;
 };
 struct pcg_context {
@@ -62,7 +64,7 @@ PCG_EXPORT pcg_context_ref PCG(CGBitmapContextCreate)(void *data, size_t width, 
     else { c->data = calloc(height, c->bpr); c->own = true; if (!c->data) { pcg_obj_release(c); return NULL; } }
     struct gstate *g = calloc(1, sizeof *g);
     g->ctm = (pcg_affine){1, 0, 0, -1, 0, (pcg_float)height}; /* base: user space y up -> device rows y down */
-    g->fill[3] = 1; g->alpha = 1;
+    g->fill[3] = 1; g->alpha = 1; g->stroke[3] = 1; g->lw = 1; g->miter = 10;
     g->clip = (pcg_rect){{0, 0}, {(pcg_float)width, (pcg_float)height}};
     c->gs = g;
     return c;
@@ -161,12 +163,14 @@ static float to_gray(const pcg_float *rgb) {
 }
 
 struct src { float A, col[3]; unsigned fa, fr, fg, fb; int blend; };
-static struct src make_src(struct pcg_context *c, bool clear) {
+static struct src make_src(struct pcg_context *c, bool clear, bool stroke) {
     struct gstate *g = c->gs;
     struct src s;
-    s.A = clear ? 0.0f : (float)g->fill[3] * (float)g->alpha;
-    s.col[0] = (float)g->fill[0]; s.col[1] = (float)g->fill[1]; s.col[2] = (float)g->fill[2];
-    if (c->model == CS_GRAY) s.col[0] = g->isgray ? (float)g->gray : to_gray(g->fill); /* RGB to gray */
+    const pcg_float *f = stroke ? g->stroke : g->fill;
+    bool isg = stroke ? g->sisgray : g->isgray; pcg_float gv = stroke ? g->sgray : g->gray;
+    s.A = clear ? 0.0f : (float)f[3] * (float)g->alpha;
+    s.col[0] = (float)f[0]; s.col[1] = (float)f[1]; s.col[2] = (float)f[2];
+    if (c->model == CS_GRAY) s.col[0] = isg ? (float)gv : to_gray(f); /* RGB to gray */
     /* full-coverage source bytes (premultiplied) */
     s.fa = rnd32(s.A * 255.0f); s.fr = rnd32((s.col[0] * s.A) * 255.0f); s.fg = rnd32((s.col[1] * s.A) * 255.0f); s.fb = rnd32((s.col[2] * s.A) * 255.0f);
     s.blend = g->blend;
@@ -196,7 +200,7 @@ static void paint(struct pcg_context *c, pcg_rect d, bool clear) {
     d = quant(d);
     long x0 = (long)floor(fmax(d.origin.x, 0)), y0 = (long)floor(fmax(d.origin.y, 0));
     long x1 = (long)ceil(fmin(d.origin.x + d.size.width, (pcg_float)c->w)), y1 = (long)ceil(fmin(d.origin.y + d.size.height, (pcg_float)c->h));
-    struct src s = make_src(c, clear);
+    struct src s = make_src(c, clear, false);
     for (long y = y0; y < y1; y++) {
         uint8_t *row = (uint8_t *)c->data + (size_t)y * c->bpr;
         for (long x = x0; x < x1; x++) {
@@ -311,6 +315,24 @@ static void flat_curve(double *a, int w, int h, int st, pcg_point p0, pcg_point 
     flat_rec(a, w, h, st, p0, c1, c2, p3, 0);
     *last = p3;
 }
+static void composite_acc(struct pcg_context *c, const double *acc, bool evenodd, bool stroke) {
+    int w = (int)c->w, h = (int)c->h, stride = w + 2;
+    struct gstate *g = c->gs;
+    struct src s = make_src(c, false, stroke);
+    for (int y = 0; y < h; y++) {
+        double sum = 0;
+        for (int x = 0; x < w; x++) {
+            sum += acc[(size_t)y * stride + x];
+            double v = fabs(sum);
+            if (evenodd) { v = fmod(v, 2.0); if (v > 1) v = 2 - v; } else if (v > 1) v = 1;
+            unsigned cov8 = (unsigned)(v * 256.0 + 1e-9); if (cov8 > 255) cov8 = 255;
+            unsigned cc = cover8(g->clip, x, y);
+            if (cc != 255) cov8 = cov8 * cc / 255;
+            if (cov8 == 0) continue;
+            blend_px(c, (uint8_t *)c->data + (size_t)y * c->bpr + (size_t)x * c->bpp, &s, cov8, v);
+        }
+    }
+}
 static void fill_path(struct pcg_context *c, bool evenodd) {
     struct pcg_path *p = c->path;
     if (!p || !p->n) return;
@@ -347,25 +369,131 @@ static void fill_path(struct pcg_context *c, bool evenodd) {
         }
     }
     if (open) LINE(cur, start);
-    struct gstate *g = c->gs;
-    struct src s = make_src(c, false);
-    for (int y = 0; y < h; y++) {
-        double sum = 0;
-        for (int x = 0; x < w; x++) {
-            sum += acc[(size_t)y * stride + x];
-            double v = fabs(sum);
-            if (evenodd) { v = fmod(v, 2.0); if (v > 1) v = 2 - v; } else if (v > 1) v = 1;
-            unsigned cov8 = (unsigned)(v * 256.0 + 1e-9); if (cov8 > 255) cov8 = 255;
-            unsigned cc = cover8(g->clip, x, y);
-            if (cc != 255) cov8 = cov8 * cc / 255;
-            if (cov8 == 0) continue;
-            blend_px(c, (uint8_t *)c->data + (size_t)y * c->bpr + (size_t)x * c->bpp, &s, cov8, v);
-        }
-    }
+    composite_acc(c, acc, evenodd, false);
     free(acc);
 }
 PCG_EXPORT void PCG(CGContextFillPath)(pcg_context_ref c) { PCG_CALL(); fill_path(c, false); PCG(CGContextBeginPath)(c); }
 PCG_EXPORT void PCG(CGContextEOFillPath)(pcg_context_ref c) { PCG_CALL(); fill_path(c, true); PCG(CGContextBeginPath)(c); }
 PCG_EXPORT void PCG(CGContextFillEllipseInRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddEllipseInRect)(c, r); PCG(CGContextFillPath)(c);
+}
+
+/* ---- stroking: the outline is built from pieces (one quad per segment, a wedge per join, a cap piece), each piece
+ * oriented the same way and added to the accumulation buffer; uniform CTM scale only ---- */
+static void piece(double *acc, int w, int h, int st, const pcg_point *v, int n) {
+    double area = 0;
+    for (int i = 0; i < n; i++) { const pcg_point *a = &v[i], *b = &v[(i + 1) % n]; area += a->x * b->y - b->x * a->y; }
+    for (int i = 0; i < n; i++) {
+        pcg_point a = v[area >= 0 ? i : n - 1 - i], b = v[area >= 0 ? (i + 1) % n : (n - 2 - i + n) % n];
+        pcg_point qa = {floor(a.x * 256 + .5) / 256, floor(a.y * 256 + .5) / 256}, qb = {floor(b.x * 256 + .5) / 256, floor(b.y * 256 + .5) / 256};
+        acc_line(acc, w, h, st, qa.x, qa.y, qb.x, qb.y);
+    }
+}
+static void stroke_sub(double *acc, int w, int h, int st, const pcg_point *v, int n, bool closed, double hw, int cap, int join, double miter) {
+    /* drop repeated points */
+    pcg_point *u = malloc(sizeof(pcg_point) * (size_t)(n + 1));
+    int m = 0;
+    for (int i = 0; i < n; i++) if (m == 0 || v[i].x != u[m - 1].x || v[i].y != u[m - 1].y) u[m++] = v[i];
+    if (closed && m > 1 && u[0].x == u[m - 1].x && u[0].y == u[m - 1].y) m--;
+    if (m == 1) { /* a point: only round and square caps draw */
+        if (cap == 1) { pcg_point c8[16]; for (int k = 0; k < 16; k++) c8[k] = (pcg_point){u[0].x + hw * cos(k * M_PI / 8), u[0].y + hw * sin(k * M_PI / 8)}; piece(acc, w, h, st, c8, 16); }
+        else if (cap == 2) { pcg_point q[4] = {{u[0].x - hw, u[0].y - hw}, {u[0].x + hw, u[0].y - hw}, {u[0].x + hw, u[0].y + hw}, {u[0].x - hw, u[0].y + hw}}; piece(acc, w, h, st, q, 4); }
+        free(u); return;
+    }
+    int segs = closed ? m : m - 1;
+    for (int i = 0; i < segs; i++) {
+        pcg_point a = u[i], b = u[(i + 1) % m];
+        double dx = b.x - a.x, dy = b.y - a.y, l = sqrt(dx * dx + dy * dy), nx = -dy / l * hw, ny = dx / l * hw, ex = dx / l * hw, ey = dy / l * hw;
+        pcg_point a2 = a, b2 = b;
+        if (!closed && cap == 2) { if (i == 0) { a2.x -= ex; a2.y -= ey; } if (i == segs - 1) { b2.x += ex; b2.y += ey; } }
+        pcg_point q[4] = {{a2.x + nx, a2.y + ny}, {b2.x + nx, b2.y + ny}, {b2.x - nx, b2.y - ny}, {a2.x - nx, a2.y - ny}};
+        piece(acc, w, h, st, q, 4);
+        if (!closed && cap == 1) {
+            if (i == 0) { pcg_point f[18]; for (int k = 0; k <= 16; k++) { double t = atan2(-dy, -dx) - M_PI / 2 + k * M_PI / 16; f[k] = (pcg_point){a.x + hw * cos(t), a.y + hw * sin(t)}; } piece(acc, w, h, st, f, 17); }
+            if (i == segs - 1) { pcg_point f[18]; for (int k = 0; k <= 16; k++) { double t = atan2(dy, dx) - M_PI / 2 + k * M_PI / 16; f[k] = (pcg_point){b.x + hw * cos(t), b.y + hw * sin(t)}; } piece(acc, w, h, st, f, 17); }
+        }
+        /* join at b with the next segment */
+        if (closed || i < segs - 1) {
+            pcg_point c2 = u[(i + 2) % m];
+            double dx2 = c2.x - b.x, dy2 = c2.y - b.y, l2 = sqrt(dx2 * dx2 + dy2 * dy2);
+            if (l2 == 0) continue;
+            double cross = dx * dy2 - dy * dx2, dot = dx * dx2 + dy * dy2;
+            if (fabs(cross) < 1e-12 * l * l2 && dot > 0) continue; /* straight on */
+            double sgn = cross > 0 ? -1 : 1; /* outer side */
+            pcg_point p1 = {b.x + sgn * (-dy / l) * hw, b.y + sgn * (dx / l) * hw}, p2 = {b.x + sgn * (-dy2 / l2) * hw, b.y + sgn * (dx2 / l2) * hw};
+            if (join == 1) { /* round: fan from p1 to p2 */
+                double a1 = atan2(p1.y - b.y, p1.x - b.x), a2v = atan2(p2.y - b.y, p2.x - b.x), d = a2v - a1;
+                while (d > M_PI) d -= 2 * M_PI;
+                while (d < -M_PI) d += 2 * M_PI;
+                pcg_point f[20]; int k = 0; f[k++] = b;
+                for (int j = 0; j <= 16; j++) { double t = a1 + d * j / 16; f[k++] = (pcg_point){b.x + hw * cos(t), b.y + hw * sin(t)}; }
+                piece(acc, w, h, st, f, k);
+            } else {
+                bool useMiter = false; pcg_point mp = {0, 0};
+                if (join == 0) {
+                    double cosang = -dot / (l * l2); /* angle between segments at the vertex */
+                    double sinhalf = sqrt((1 - cosang) / 2);
+                    if (sinhalf > 1e-12 && 1 / sinhalf <= miter) { /* miter length / width = 1 / sin(half the vertex angle) */
+                        double mx = (p1.x - b.x) + (p2.x - b.x), my = (p1.y - b.y) + (p2.y - b.y), ml = sqrt(mx * mx + my * my);
+                        if (ml > 1e-12) { double mlen = hw / sinhalf; mp = (pcg_point){b.x + mx / ml * mlen, b.y + my / ml * mlen}; useMiter = true; }
+                    }
+                }
+                if (useMiter) { pcg_point f[4] = {b, p1, mp, p2}; piece(acc, w, h, st, f, 4); }
+                else { pcg_point f[3] = {b, p1, p2}; piece(acc, w, h, st, f, 3); }
+            }
+        }
+    }
+    free(u);
+}
+static void stroke_current(struct pcg_context *c) {
+    struct pcg_path *p = c->path;
+    if (!p || !p->n) return;
+    int w = (int)c->w, h = (int)c->h, stride = w + 2;
+    double *acc = calloc((size_t)stride * (size_t)h, sizeof(double));
+    if (!acc) return;
+    struct gstate *g = c->gs;
+    double scale = sqrt(fabs(g->ctm.a * g->ctm.d - g->ctm.b * g->ctm.c)), hw = g->lw * scale / 2;
+    /* flatten into polylines in device space */
+    pcg_point *buf = malloc(sizeof(pcg_point) * 100000);
+    int nb = 0;
+    pcg_point cur = {0, 0}, start = {0, 0};
+    for (int i = 0, k = 0; i < p->n; i++) {
+        pcg_point *q = p->pt + k;
+        switch (p->type[i]) {
+        case EL_MOVE:
+            if (nb) stroke_sub(acc, w, h, stride, buf, nb, false, hw, g->cap, g->join, g->miter);
+            nb = 0; buf[nb++] = q[0]; cur = start = q[0]; k += 1; break;
+        case EL_LINE: buf[nb++] = q[0]; cur = q[0]; k += 1; break;
+        case EL_QUAD: case EL_CURVE: {
+            pcg_point c1, c2, e;
+            if (p->type[i] == EL_QUAD) { c1 = (pcg_point){cur.x + 2.0 / 3 * (q[0].x - cur.x), cur.y + 2.0 / 3 * (q[0].y - cur.y)}; c2 = (pcg_point){q[1].x + 2.0 / 3 * (q[0].x - q[1].x), q[1].y + 2.0 / 3 * (q[0].y - q[1].y)}; e = q[1]; k += 2; }
+            else { c1 = q[0]; c2 = q[1]; e = q[2]; k += 3; }
+            for (int j = 1; j <= 32 && nb < 99990; j++) { double t = j / 32.0, u = 1 - t; buf[nb++] = (pcg_point){u*u*u*cur.x + 3*u*u*t*c1.x + 3*u*t*t*c2.x + t*t*t*e.x, u*u*u*cur.y + 3*u*u*t*c1.y + 3*u*t*t*c2.y + t*t*t*e.y}; }
+            cur = e; break; }
+        default:
+            if (nb) stroke_sub(acc, w, h, stride, buf, nb, true, hw, g->cap, g->join, g->miter);
+            nb = 0; cur = start; break;
+        }
+    }
+    if (nb) stroke_sub(acc, w, h, stride, buf, nb, false, hw, g->cap, g->join, g->miter);
+    free(buf);
+    composite_acc(c, acc, false, true);
+    free(acc);
+}
+PCG_EXPORT void PCG(CGContextStrokePath)(pcg_context_ref c) { PCG_CALL(); stroke_current(c); PCG(CGContextBeginPath)(c); }
+PCG_EXPORT void PCG(CGContextSetLineWidth)(pcg_context_ref c, pcg_float w) { PCG_CALL(); c->gs->lw = w; }
+PCG_EXPORT void PCG(CGContextSetLineCap)(pcg_context_ref c, int cap) { PCG_CALL(); c->gs->cap = cap; }
+PCG_EXPORT void PCG(CGContextSetLineJoin)(pcg_context_ref c, int join) { PCG_CALL(); c->gs->join = join; }
+PCG_EXPORT void PCG(CGContextSetMiterLimit)(pcg_context_ref c, pcg_float m) { PCG_CALL(); c->gs->miter = m; }
+PCG_EXPORT void PCG(CGContextSetRGBStrokeColor)(pcg_context_ref c, pcg_float r, pcg_float g, pcg_float b, pcg_float a) {
+    PCG_CALL(); pcg_float *f = c->gs->stroke; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a); c->gs->sisgray = false;
+}
+PCG_EXPORT void PCG(CGContextSetGrayStrokeColor)(pcg_context_ref c, pcg_float g, pcg_float a) {
+    PCG_CALL(); pcg_float *f = c->gs->stroke; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->sisgray = true; c->gs->sgray = clamp01(g);
+}
+PCG_EXPORT void PCG(CGContextStrokeRect)(pcg_context_ref c, pcg_rect r) {
+    PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddRect)(c, r); PCG(CGContextStrokePath)(c);
+}
+PCG_EXPORT void PCG(CGContextStrokeEllipseInRect)(pcg_context_ref c, pcg_rect r) {
+    PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddEllipseInRect)(c, r); PCG(CGContextStrokePath)(c);
 }

@@ -354,6 +354,35 @@ static void pixels(void) {
         dump("pfrot", c);
         CGContextRelease(c);
     }
+    /* strokes */
+    {
+        for (int t = 0; t < 16; t++) {
+            CGContextRef c = mk(10, 10, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+            CGContextSetRGBStrokeColor(c, 1, 0.5, 0.25, 1);
+            CGContextBeginPath(c);
+            switch (t) {
+            case 0: CGContextSetLineWidth(c, 1); CGContextMoveToPoint(c, 1, 4.5); CGContextAddLineToPoint(c, 9, 4.5); break;
+            case 1: CGContextSetLineWidth(c, 1); CGContextMoveToPoint(c, 1, 4); CGContextAddLineToPoint(c, 9, 4); break;
+            case 2: CGContextSetLineWidth(c, 2.5); CGContextMoveToPoint(c, 4.5, 1); CGContextAddLineToPoint(c, 4.5, 9); break;
+            case 3: CGContextSetLineWidth(c, 1); CGContextMoveToPoint(c, 1, 1); CGContextAddLineToPoint(c, 9, 9); break;
+            case 4: CGContextSetLineWidth(c, 2); CGContextMoveToPoint(c, 1, 2); CGContextAddLineToPoint(c, 9, 6); break;
+            case 5: CGContextSetLineWidth(c, 0.3); CGContextMoveToPoint(c, 0, 5.2); CGContextAddLineToPoint(c, 10, 5.4); break;
+            case 6: CGContextSetLineWidth(c, 2); CGContextMoveToPoint(c, 2, 8); CGContextAddLineToPoint(c, 5, 2); CGContextAddLineToPoint(c, 8, 8); break;
+            case 7: CGContextSetLineWidth(c, 2); CGContextSetLineJoin(c, 2); CGContextMoveToPoint(c, 2, 8); CGContextAddLineToPoint(c, 5, 2); CGContextAddLineToPoint(c, 8, 8); break;
+            case 8: CGContextSetLineWidth(c, 2); CGContextSetLineJoin(c, 1); CGContextMoveToPoint(c, 2, 8); CGContextAddLineToPoint(c, 5, 2); CGContextAddLineToPoint(c, 8, 8); break;
+            case 9: CGContextSetLineWidth(c, 3); CGContextSetLineCap(c, 1); CGContextMoveToPoint(c, 3, 5); CGContextAddLineToPoint(c, 7, 5); break;
+            case 10: CGContextSetLineWidth(c, 3); CGContextSetLineCap(c, 2); CGContextMoveToPoint(c, 3, 5); CGContextAddLineToPoint(c, 7, 5); break;
+            case 11: CGContextSetLineWidth(c, 1); CGContextAddRect(c, CGRectMake(2.5, 2.5, 5, 4)); break;
+            case 12: CGContextSetLineWidth(c, 1.5); CGContextAddEllipseInRect(c, CGRectMake(1.5, 1.5, 7, 6)); break;
+            case 13: CGContextSetLineWidth(c, 2); CGContextMoveToPoint(c, 1, 8); CGContextAddCurveToPoint(c, 3, 0, 7, 0, 9, 8); break;
+            case 14: CGContextSetLineWidth(c, 2); CGContextSetMiterLimit(c, 1.2); CGContextMoveToPoint(c, 2, 8); CGContextAddLineToPoint(c, 5, 2); CGContextAddLineToPoint(c, 8, 8); break;
+            case 15: CGContextSetLineWidth(c, 1); CGContextMoveToPoint(c, 2, 2); CGContextAddLineToPoint(c, 8, 2); CGContextAddLineToPoint(c, 8, 8); CGContextClosePath(c); break;
+            }
+            CGContextStrokePath(c);
+            sprintf(tag, "st%d", t); dump(tag, c);
+            CGContextRelease(c);
+        }
+    }
     /* rect inset to exactly zero / one-sided */
     pr("inset.zero", CGRectInset(CGRectMake(0, 0, 10, 10), 5, 5));
     pr("inset.zerow", CGRectInset(CGRectMake(0, 0, 10, 10), 5, 1));

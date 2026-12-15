@@ -53,6 +53,15 @@ PCG_EXPORT void PCG(CGContextAddArc)(pcg_context_ref c, pcg_float x, pcg_float y
 PCG_EXPORT void PCG(CGContextFillPath)(pcg_context_ref c);
 PCG_EXPORT void PCG(CGContextEOFillPath)(pcg_context_ref c);
 PCG_EXPORT void PCG(CGContextFillEllipseInRect)(pcg_context_ref c, pcg_rect r);
+PCG_EXPORT void PCG(CGContextStrokePath)(pcg_context_ref c);
+PCG_EXPORT void PCG(CGContextSetLineWidth)(pcg_context_ref c, pcg_float w);
+PCG_EXPORT void PCG(CGContextSetLineCap)(pcg_context_ref c, int cap);
+PCG_EXPORT void PCG(CGContextSetLineJoin)(pcg_context_ref c, int join);
+PCG_EXPORT void PCG(CGContextSetMiterLimit)(pcg_context_ref c, pcg_float m);
+PCG_EXPORT void PCG(CGContextSetRGBStrokeColor)(pcg_context_ref c, pcg_float r, pcg_float g, pcg_float b, pcg_float a);
+PCG_EXPORT void PCG(CGContextSetGrayStrokeColor)(pcg_context_ref c, pcg_float g, pcg_float a);
+PCG_EXPORT void PCG(CGContextStrokeRect)(pcg_context_ref c, pcg_rect r);
+PCG_EXPORT void PCG(CGContextStrokeEllipseInRect)(pcg_context_ref c, pcg_rect r);
 PCG_EXPORT pcg_color_ref PCG(CGColorCreate)(pcg_colorspace_ref cs, const pcg_float *comps);
 PCG_EXPORT pcg_color_ref PCG(CGColorCreateGenericRGB)(pcg_float r, pcg_float g, pcg_float b, pcg_float a);
 PCG_EXPORT pcg_color_ref PCG(CGColorCreateGenericGray)(pcg_float g, pcg_float a);
