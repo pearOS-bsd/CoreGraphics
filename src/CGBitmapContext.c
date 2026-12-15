@@ -2,6 +2,7 @@
  * BSD-2-Clause.  Slice only: see README "Coverage". Objects are CF objects when built with PCG_USE_CF. */
 #include "pcg_obj.h"
 #include "pcg_cs.h"
+#include "pcg_path.h"
 
 static void ctx_init(void);
 enum { CS_RGB = 1, CS_GRAY = 2 };
@@ -23,6 +24,7 @@ struct pcg_context {
     int off_a, off_r, off_g, off_b; /* byte offsets; -1 = none */
     bool premul;
     struct gstate *gs;
+    pcg_path_ref path; /* current path, in device space */
 };
 
 PCG_EXPORT pcg_context_ref PCG(CGBitmapContextCreate)(void *data, size_t width, size_t height, size_t bpc, size_t bpr,
@@ -101,6 +103,7 @@ PCG_EXPORT void PCG(CGContextSetBlendMode)(pcg_context_ref c, int m) { PCG_CALL(
 static void ctx_fin(void *o) {
     struct pcg_context *c = o;
     while (c->gs) { struct gstate *n = c->gs->next; free(c->gs); c->gs = n; }
+    if (c->path) pcg_obj_release(c->path);
     if (c->own) free(c->data);
 }
 static void ctx_init(void) { pcg_obj_class(PCG_CLS_CONTEXT, "CGContext", ctx_fin, NULL); }
@@ -157,41 +160,50 @@ static float to_gray(const pcg_float *rgb) {
     return (float)srgb_enc(y);
 }
 
+struct src { float A, col[3]; unsigned fa, fr, fg, fb; int blend; };
+static struct src make_src(struct pcg_context *c, bool clear) {
+    struct gstate *g = c->gs;
+    struct src s;
+    s.A = clear ? 0.0f : (float)g->fill[3] * (float)g->alpha;
+    s.col[0] = (float)g->fill[0]; s.col[1] = (float)g->fill[1]; s.col[2] = (float)g->fill[2];
+    if (c->model == CS_GRAY) s.col[0] = g->isgray ? (float)g->gray : to_gray(g->fill); /* RGB to gray */
+    /* full-coverage source bytes (premultiplied) */
+    s.fa = rnd32(s.A * 255.0f); s.fr = rnd32((s.col[0] * s.A) * 255.0f); s.fg = rnd32((s.col[1] * s.A) * 255.0f); s.fb = rnd32((s.col[2] * s.A) * 255.0f);
+    s.blend = g->blend;
+    return s;
+}
+/* composite one pixel: cov8 = 8-bit coverage, cv = exact coverage (gray path) */
+static void blend_px(struct pcg_context *c, uint8_t *p, const struct src *s, unsigned cov8, pcg_float cv) {
+    /* partial coverage (measured): alpha = round(A * cov8), colour = floor(c * alpha) */
+    unsigned sa = cov8 == 255 ? s->fa : rnd32(s->A * (float)cov8);
+    unsigned sr = cov8 == 255 ? s->fr : (unsigned)(s->col[0] * (float)sa), sg = cov8 == 255 ? s->fg : (unsigned)(s->col[1] * (float)sa), sb = cov8 == 255 ? s->fb : (unsigned)(s->col[2] * (float)sa);
+    unsigned keep = s->blend == 17 ? 255 - cov8 : 255 - sa; /* weight of the destination */
+    unsigned o;
+    if (c->model == CS_GRAY) {
+        /* gray scales by the exact coverage with rounding (RGB truncates): measured */
+        sr = cov8 == 255 ? s->fr : rnd32((float)(s->fr * cv));
+        keep = 255 - (s->blend == 17 ? cov8 : cov8 == 255 ? s->fa : rnd32((float)(s->fa * cv)));
+        o = sr + div255(p[0] * keep); p[0] = o > 255 ? 255 : o;
+        return;
+    }
+    o = sr + div255(p[c->off_r] * keep); p[c->off_r] = o > 255 ? 255 : o;
+    o = sg + div255(p[c->off_g] * keep); p[c->off_g] = o > 255 ? 255 : o;
+    o = sb + div255(p[c->off_b] * keep); p[c->off_b] = o > 255 ? 255 : o;
+    o = sa + div255(p[c->off_a] * keep); p[c->off_a] = o > 255 ? 255 : o;
+}
 static void paint(struct pcg_context *c, pcg_rect d, bool clear) {
     struct gstate *g = c->gs;
     d = quant(d);
     long x0 = (long)floor(fmax(d.origin.x, 0)), y0 = (long)floor(fmax(d.origin.y, 0));
     long x1 = (long)ceil(fmin(d.origin.x + d.size.width, (pcg_float)c->w)), y1 = (long)ceil(fmin(d.origin.y + d.size.height, (pcg_float)c->h));
-    float A = clear ? 0.0f : (float)g->fill[3] * (float)g->alpha;
-    float col[3] = {(float)g->fill[0], (float)g->fill[1], (float)g->fill[2]};
-    if (c->model == CS_GRAY) col[0] = g->isgray ? (float)g->gray : to_gray(g->fill); /* RGB to gray */
-    /* full-coverage source bytes (premultiplied) */
-    unsigned fa = rnd32(A * 255.0f), fr = rnd32((col[0] * A) * 255.0f), fg = rnd32((col[1] * A) * 255.0f), fb = rnd32((col[2] * A) * 255.0f);
+    struct src s = make_src(c, clear);
     for (long y = y0; y < y1; y++) {
         uint8_t *row = (uint8_t *)c->data + (size_t)y * c->bpr;
         for (long x = x0; x < x1; x++) {
             unsigned cov8 = cover8(d, x, y), cc = cover8(g->clip, x, y);
             if (cc != 255) cov8 = cov8 * cc / 255;
-            pcg_float cv = coverf(d, x, y) * coverf(g->clip, x, y); /* the gray path scales with the exact area (measured) */
             if (cov8 == 0) continue;
-            uint8_t *p = row + (size_t)x * c->bpp;
-            /* partial coverage scales every byte, truncating (measured) */
-            /* partial coverage (measured): alpha = round(A * cov8), colour = floor(c * alpha) */
-            unsigned sa = cov8 == 255 ? fa : rnd32(A * (float)cov8);
-            unsigned sr = cov8 == 255 ? fr : (unsigned)(col[0] * (float)sa), sg = cov8 == 255 ? fg : (unsigned)(col[1] * (float)sa), sb = cov8 == 255 ? fb : (unsigned)(col[2] * (float)sa);
-            unsigned keep = g->blend == 17 ? 255 - cov8 : 255 - sa; /* weight of the destination */
-            unsigned o;
-            if (c->model == CS_GRAY) {
-                /* gray scales by coverage with rounding (RGB truncates): measured */
-                sr = cov8 == 255 ? fr : rnd32((float)(fr * cv));
-                keep = 255 - (g->blend == 17 ? cov8 : cov8 == 255 ? fa : rnd32((float)(fa * cv)));
-                o = sr + div255(p[0] * keep); p[0] = o > 255 ? 255 : o;
-                continue;
-            }
-            o = sr + div255(p[c->off_r] * keep); p[c->off_r] = o > 255 ? 255 : o;
-            o = sg + div255(p[c->off_g] * keep); p[c->off_g] = o > 255 ? 255 : o;
-            o = sb + div255(p[c->off_b] * keep); p[c->off_b] = o > 255 ? 255 : o;
-            o = sa + div255(p[c->off_a] * keep); p[c->off_a] = o > 255 ? 255 : o;
+            blend_px(c, row + (size_t)x * c->bpp, &s, cov8, coverf(d, x, y) * coverf(g->clip, x, y));
         }
     }
 }
@@ -217,4 +229,116 @@ PCG_EXPORT void PCG(CGContextSetFillColorWithColor)(pcg_context_ref c, pcg_color
     pcg_float *f = c->gs->fill;
     if (k->cs->model == PCG_CS_GRAY) { f[0] = f[1] = f[2] = clamp01(k->comp[0]); f[3] = clamp01(k->comp[1]); c->gs->isgray = true; c->gs->gray = f[0]; }
     else { f[0] = clamp01(k->comp[0]); f[1] = clamp01(k->comp[1]); f[2] = clamp01(k->comp[2]); f[3] = clamp01(k->comp[3]); c->gs->isgray = false; }
+}
+
+/* ---- paths in the context and the fill rasteriser ---- */
+static pcg_path_ref cur_path(struct pcg_context *c) { if (!c->path) c->path = PCG(CGPathCreateMutable)(); return c->path; }
+PCG_EXPORT void PCG(CGContextBeginPath)(pcg_context_ref c) { PCG_CALL(); if (c->path) { pcg_obj_release(c->path); c->path = NULL; } }
+PCG_EXPORT void PCG(CGContextMoveToPoint)(pcg_context_ref c, pcg_float x, pcg_float y) { PCG_CALL(); PCG(CGPathMoveToPoint)(cur_path(c), &c->gs->ctm, x, y); }
+PCG_EXPORT void PCG(CGContextAddLineToPoint)(pcg_context_ref c, pcg_float x, pcg_float y) { PCG_CALL(); PCG(CGPathAddLineToPoint)(cur_path(c), &c->gs->ctm, x, y); }
+PCG_EXPORT void PCG(CGContextAddQuadCurveToPoint)(pcg_context_ref c, pcg_float cx, pcg_float cy, pcg_float x, pcg_float y) { PCG_CALL(); PCG(CGPathAddQuadCurveToPoint)(cur_path(c), &c->gs->ctm, cx, cy, x, y); }
+PCG_EXPORT void PCG(CGContextAddCurveToPoint)(pcg_context_ref c, pcg_float c1x, pcg_float c1y, pcg_float c2x, pcg_float c2y, pcg_float x, pcg_float y) { PCG_CALL(); PCG(CGPathAddCurveToPoint)(cur_path(c), &c->gs->ctm, c1x, c1y, c2x, c2y, x, y); }
+PCG_EXPORT void PCG(CGContextClosePath)(pcg_context_ref c) { PCG_CALL(); PCG(CGPathCloseSubpath)(cur_path(c)); }
+PCG_EXPORT void PCG(CGContextAddRect)(pcg_context_ref c, pcg_rect r) { PCG_CALL(); PCG(CGPathAddRect)(cur_path(c), &c->gs->ctm, r); }
+PCG_EXPORT void PCG(CGContextAddEllipseInRect)(pcg_context_ref c, pcg_rect r) { PCG_CALL(); PCG(CGPathAddEllipseInRect)(cur_path(c), &c->gs->ctm, r); }
+PCG_EXPORT void PCG(CGContextAddPath)(pcg_context_ref c, pcg_path_ref p) { PCG_CALL(); PCG(CGPathAddPath)(cur_path(c), &c->gs->ctm, p); }
+PCG_EXPORT void PCG(CGContextAddArc)(pcg_context_ref c, pcg_float x, pcg_float y, pcg_float r, pcg_float a0, pcg_float a1, int cw) { PCG_CALL(); PCG(CGPathAddArc)(cur_path(c), &c->gs->ctm, x, y, r, a0, a1, cw != 0); }
+
+/* exact-area accumulation (signed area per cell, summed along the row), edges rounded to 1/256 pixel */
+static void acc_line(float *a, int w, int h, int stride, double x0, double y0, double x1, double y1) {
+    if (y0 == y1) return;
+    double dir = 1;
+    if (y0 > y1) { double t = x0; x0 = x1; x1 = t; t = y0; y0 = y1; y1 = t; dir = -1; }
+    double dxdy = (x1 - x0) / (y1 - y0), x = x0;
+    if (y0 < 0) x -= y0 * dxdy;
+    int ys = y0 < 0 ? 0 : (int)y0, ye = y1 > h ? h : (int)ceil(y1);
+    for (int y = ys; y < ye; y++) {
+        double ya = fmax(y, y0), yb = fmin(y + 1, y1), dy = yb - ya;
+        double xn = x + dxdy * dy, d = dy * dir;
+        double xa = x < xn ? x : xn, xb = x < xn ? xn : x;
+        xa = xa < 0 ? 0 : xa > w ? w : xa; xb = xb < 0 ? 0 : xb > w ? w : xb;
+        double xf = floor(xa); int xi0 = (int)xf, xi1 = (int)ceil(xb);
+        float *row = a + (size_t)y * stride;
+        if (xi1 <= xi0 + 1) {
+            double xmf = 0.5 * (xa + xb) - xf;
+            row[xi0] += (float)(d - d * xmf); row[xi0 + 1] += (float)(d * xmf);
+        } else {
+            double s = 1.0 / (xb - xa), x0f = xa - xf, a0 = 0.5 * s * (1 - x0f) * (1 - x0f);
+            double x1f = xb - xi1 + 1, am = 0.5 * s * x1f * x1f;
+            row[xi0] += (float)(d * a0);
+            if (xi1 == xi0 + 2) row[xi0 + 1] += (float)(d * (1 - a0 - am));
+            else {
+                double a1 = s * (1.5 - x0f);
+                row[xi0 + 1] += (float)(d * (a1 - a0));
+                for (int xi = xi0 + 2; xi < xi1 - 1; xi++) row[xi] += (float)(d * s);
+                double a2 = a1 + (xi1 - xi0 - 3) * s;
+                row[xi1 - 1] += (float)(d * (1 - a2 - am));
+            }
+            row[xi1] += (float)(d * am);
+        }
+        x = xn;
+        if (x < 0 && 0) x = 0;
+    }
+}
+static void flat_curve(float *a, int w, int h, int st, pcg_point p0, pcg_point c1, pcg_point c2, pcg_point p3, pcg_point *last) {
+    int n = 24; /* fixed subdivision: tolerance of a few thousandths of a pixel for glyph-sized curves */
+    double len = fabs(c1.x - p0.x) + fabs(c1.y - p0.y) + fabs(c2.x - c1.x) + fabs(c2.y - c1.y) + fabs(p3.x - c2.x) + fabs(p3.y - c2.y);
+    if (len > 200) n = 64;
+    pcg_point prev = p0;
+    for (int i = 1; i <= n; i++) {
+        double t = (double)i / n, u = 1 - t;
+        pcg_point q = {u * u * u * p0.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * p3.x,
+                       u * u * u * p0.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * p3.y};
+        if (i == n) q = p3;
+        pcg_point qa = {floor(prev.x * 256 + .5) / 256, floor(prev.y * 256 + .5) / 256}, qb = {floor(q.x * 256 + .5) / 256, floor(q.y * 256 + .5) / 256};
+        acc_line(a, w, h, st, qa.x, qa.y, qb.x, qb.y);
+        prev = q;
+    }
+    *last = p3;
+}
+static void fill_path(struct pcg_context *c, bool evenodd) {
+    struct pcg_path *p = c->path;
+    if (!p || !p->n) return;
+    int w = (int)c->w, h = (int)c->h, stride = w + 2;
+    float *acc = calloc((size_t)stride * (size_t)h, sizeof(float));
+    if (!acc) return;
+    pcg_point start = {0, 0}, cur = {0, 0};
+    bool open = false;
+    #define QV(pt) ((pcg_point){floor((pt).x * 256 + .5) / 256, floor((pt).y * 256 + .5) / 256})
+    #define LINE(A, B) do { pcg_point qa_ = QV(A), qb_ = QV(B); acc_line(acc, w, h, stride, qa_.x, qa_.y, qb_.x, qb_.y); } while (0)
+    for (int i = 0, k = 0; i < p->n; i++) {
+        pcg_point *q = p->pt + k;
+        switch (p->type[i]) {
+        case EL_MOVE: if (open) LINE(cur, start); start = cur = q[0]; open = true; k += 1; break;
+        case EL_LINE: LINE(cur, q[0]); cur = q[0]; k += 1; break;
+        case EL_QUAD: {
+            pcg_point c1 = {cur.x + 2.0 / 3 * (q[0].x - cur.x), cur.y + 2.0 / 3 * (q[0].y - cur.y)};
+            pcg_point c2 = {q[1].x + 2.0 / 3 * (q[0].x - q[1].x), q[1].y + 2.0 / 3 * (q[0].y - q[1].y)};
+            flat_curve(acc, w, h, stride, cur, c1, c2, q[1], &cur); k += 2; break; }
+        case EL_CURVE: flat_curve(acc, w, h, stride, cur, q[0], q[1], q[2], &cur); k += 3; break;
+        default: LINE(cur, start); cur = start; break;
+        }
+    }
+    if (open) LINE(cur, start);
+    struct gstate *g = c->gs;
+    struct src s = make_src(c, false);
+    for (int y = 0; y < h; y++) {
+        float sum = 0;
+        for (int x = 0; x < w; x++) {
+            sum += acc[(size_t)y * stride + x];
+            double v = fabs(sum);
+            if (evenodd) { v = fmod(v, 2.0); if (v > 1) v = 2 - v; } else if (v > 1) v = 1;
+            unsigned cov8 = (unsigned)(v * 255.0 + 1e-6);
+            unsigned cc = cover8(g->clip, x, y);
+            if (cc != 255) cov8 = cov8 * cc / 255;
+            if (cov8 == 0) continue;
+            blend_px(c, (uint8_t *)c->data + (size_t)y * c->bpr + (size_t)x * c->bpp, &s, cov8, v);
+        }
+    }
+    free(acc);
+}
+PCG_EXPORT void PCG(CGContextFillPath)(pcg_context_ref c) { PCG_CALL(); fill_path(c, false); PCG(CGContextBeginPath)(c); }
+PCG_EXPORT void PCG(CGContextEOFillPath)(pcg_context_ref c) { PCG_CALL(); fill_path(c, true); PCG(CGContextBeginPath)(c); }
+PCG_EXPORT void PCG(CGContextFillEllipseInRect)(pcg_context_ref c, pcg_rect r) {
+    PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddEllipseInRect)(c, r); PCG(CGContextFillPath)(c);
 }

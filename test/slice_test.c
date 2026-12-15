@@ -318,6 +318,42 @@ static void pixels(void) {
                 CGContextRelease(c);
             }
     }
+    /* path fills: polygons, curves, even-odd */
+    {
+        for (int t = 0; t < 12; t++) {
+            CGContextRef c = mk(8, 8, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+            CGContextSetRGBFillColor(c, 0.2, 0.6, 1, 1);
+            CGContextBeginPath(c);
+            int eo = 0;
+            switch (t) {
+            case 0: CGContextMoveToPoint(c, 1, 1); CGContextAddLineToPoint(c, 7, 1); CGContextAddLineToPoint(c, 1, 7); CGContextClosePath(c); break;
+            case 1: CGContextMoveToPoint(c, 0.5, 0.5); CGContextAddLineToPoint(c, 6.5, 2.25); CGContextAddLineToPoint(c, 3.25, 7.75); CGContextClosePath(c); break;
+            case 2: CGContextAddEllipseInRect(c, CGRectMake(1, 1, 6, 6)); break;
+            case 3: CGContextAddEllipseInRect(c, CGRectMake(0.5, 1.5, 7, 4)); break;
+            case 4: CGContextAddRect(c, CGRectMake(1.5, 1.5, 4, 3)); break;
+            case 5: case 6: eo = t == 6;
+                CGContextMoveToPoint(c, 4, 7.5); CGContextAddLineToPoint(c, 6.5, 0.5); CGContextAddLineToPoint(c, 0.5, 5); CGContextAddLineToPoint(c, 7.5, 5);
+                CGContextAddLineToPoint(c, 1.5, 0.5); CGContextClosePath(c); break;
+            case 7: CGContextMoveToPoint(c, 0, 3.5); CGContextAddLineToPoint(c, 8, 3.7); CGContextAddLineToPoint(c, 8, 4.2); CGContextAddLineToPoint(c, 0, 4); CGContextClosePath(c); break;
+            case 8: CGContextMoveToPoint(c, 1, 1); CGContextAddCurveToPoint(c, 3, 8, 6, -2, 7, 7); CGContextAddLineToPoint(c, 1, 7); CGContextClosePath(c); break;
+            case 9: CGContextMoveToPoint(c, 1, 1); CGContextAddQuadCurveToPoint(c, 7, 1, 7, 7); CGContextClosePath(c); break;
+            case 10: CGContextAddRect(c, CGRectMake(1, 1, 6, 6)); CGContextAddRect(c, CGRectMake(2.5, 2.5, 3, 3)); break;
+            case 11: CGContextAddRect(c, CGRectMake(1, 1, 6, 6)); CGContextAddRect(c, CGRectMake(2.5, 2.5, 3, 3)); eo = 1; break;
+            }
+            if (eo) CGContextEOFillPath(c); else CGContextFillPath(c);
+            sprintf(tag, "pf%d", t); dump(tag, c);
+            CGContextRelease(c);
+        }
+        CGContextRef c = mk(8, 8, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        CGContextSetRGBFillColor(c, 1, 0, 0, 0.5);
+        CGContextFillEllipseInRect(c, CGRectMake(1.25, 1.25, 5.5, 5.5));
+        dump("pfellipse", c);
+        CGContextTranslateCTM(c, 2, 1); CGContextRotateCTM(c, 0.5);
+        CGContextSetRGBFillColor(c, 0, 0, 1, 1);
+        CGContextBeginPath(c); CGContextAddRect(c, CGRectMake(0, 0, 3, 2)); CGContextFillPath(c);
+        dump("pfrot", c);
+        CGContextRelease(c);
+    }
     /* rect inset to exactly zero / one-sided */
     pr("inset.zero", CGRectInset(CGRectMake(0, 0, 10, 10), 5, 5));
     pr("inset.zerow", CGRectInset(CGRectMake(0, 0, 10, 10), 5, 1));

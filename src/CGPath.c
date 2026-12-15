@@ -3,17 +3,7 @@
 #include "pcg_obj.h"
 #pragma clang fp contract(off) /* measured: Apple's path code does not fuse multiply-add */
 
-enum { EL_MOVE = 0, EL_LINE = 1, EL_QUAD = 2, EL_CURVE = 3, EL_CLOSE = 4 };
-struct pcg_path {
-    PCG_OBJ_HEAD
-    int n, cap;
-    unsigned char *type;
-    pcg_point *pt;       /* points, in element order */
-    int npt, ptcap;
-    pcg_point cur, start;
-    bool hascur;
-    bool prim, building; pcg_rect primrect; /* a lone rect or ellipse: Apple reports the rect itself as bounding box */
-};
+#include "pcg_path.h"
 static void path_fin(void *o) { struct pcg_path *p = o; free(p->type); free(p->pt); }
 static bool path_eq(const void *a, const void *b);
 static void path_init(void) { pcg_obj_class(PCG_CLS_PATH, "CGPath", path_fin, path_eq); }
