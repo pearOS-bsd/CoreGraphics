@@ -51,7 +51,6 @@ PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateWithName)(pcg_cf name) {
 }
 PCG_EXPORT pcg_cf PCG(CGColorSpaceGetName)(pcg_colorspace_ref cs) {
     PCG_CALL();
-    if (cs->device) return NULL;
     struct pcg_colorspace *m = (struct pcg_colorspace *)cs;
     if (!m->namestr) m->namestr = CFStringCreateWithCString(NULL, cs->name, kCFStringEncodingUTF8); /* borrowed by callers, as Apple's */
     return m->namestr;

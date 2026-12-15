@@ -1,6 +1,7 @@
 /* CGPath / CGMutablePath.  BSD-2-Clause.  Elements are stored as a flat list; the apply order is the Apple one
  * (measured by test/slice_test.c: the element dumps are compared with Apple's). */
 #include "pcg_obj.h"
+#pragma clang fp contract(off) /* measured: Apple's path code does not fuse multiply-add */
 
 enum { EL_MOVE = 0, EL_LINE = 1, EL_QUAD = 2, EL_CURVE = 3, EL_CLOSE = 4 };
 struct pcg_path {
