@@ -17,15 +17,15 @@ static CFHashCode (*const hashes[])(CFTypeRef) = {hash0, hash1, hash2, hash3};
 
 unsigned long pcg_obj_typeid(int c) {
     if (!cls[c].id) {
-        CFRuntimeClass rc;
+        pcg_cfclass rc;
         memset(&rc, 0, sizeof rc);
         rc.version = 0; rc.className = cls[c].name; rc.finalize = fins[c]; rc.equal = eqs[c]; rc.hash = hashes[c];
-        cls[c].id = _CFRuntimeRegisterClass(&rc);
+        cls[c].id = pcg_cf_register(&rc);
     }
     return cls[c].id;
 }
 void *pcg_obj_new(int c, size_t size) {
-    return (void *)_CFRuntimeCreateInstance(kCFAllocatorDefault, pcg_obj_typeid(c), (CFIndex)(size - sizeof(CFRuntimeBase)), NULL);
+    return (void *)pcg_cf_create(kCFAllocatorDefault, pcg_obj_typeid(c), (CFIndex)(size - sizeof(pcg_cfbase)), NULL);
 }
 void *pcg_obj_retain(void *o) { return o ? (void *)CFRetain(o) : NULL; }
 void pcg_obj_release(void *o) { if (o) CFRelease(o); }

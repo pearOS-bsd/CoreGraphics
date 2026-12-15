@@ -8,8 +8,22 @@
 
 #ifdef PCG_USE_CF
 #include <CoreFoundation/CoreFoundation.h>
-#include <CoreFoundation/CFRuntime.h>
-#define PCG_OBJ_HEAD CFRuntimeBase base;
+/* CFRuntime.h is not in the public SDK: the SPI is declared here with its real layout (LP64) */
+typedef struct { uintptr_t _cfisa; uint8_t _cfinfo[4]; uint32_t _rc; } pcg_cfbase;
+typedef struct {
+    CFIndex version; const char *className; void (*init)(CFTypeRef); CFTypeRef (*copy)(CFAllocatorRef, CFTypeRef);
+    void (*finalize)(CFTypeRef); Boolean (*equal)(CFTypeRef, CFTypeRef); CFHashCode (*hash)(CFTypeRef);
+    CFStringRef (*copyFormattingDesc)(CFTypeRef, CFDictionaryRef); CFStringRef (*copyDebugDesc)(CFTypeRef);
+    void (*reclaim)(CFTypeRef); uint32_t (*refcount)(intptr_t op, CFTypeRef cf);
+} pcg_cfclass;
+#ifdef __APPLE__
+#define PCG_SYM(n) __asm__("_" n)
+#else
+#define PCG_SYM(n) __asm__(n)
+#endif
+extern CFTypeID pcg_cf_register(const pcg_cfclass *) PCG_SYM("_CFRuntimeRegisterClass");
+extern CFTypeRef pcg_cf_create(CFAllocatorRef, CFTypeID, CFIndex, unsigned char *) PCG_SYM("_CFRuntimeCreateInstance");
+#define PCG_OBJ_HEAD pcg_cfbase base;
 #else
 #define PCG_OBJ_HEAD struct { int rc; int cls; } base;
 #endif
