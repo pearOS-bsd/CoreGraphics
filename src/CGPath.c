@@ -12,6 +12,7 @@ struct pcg_path {
     int npt, ptcap;
     pcg_point cur, start;
     bool hascur;
+    bool prim, building; pcg_rect primrect; /* a lone rect or ellipse: Apple reports the rect itself as bounding box */
 };
 static void path_fin(void *o) { struct pcg_path *p = o; free(p->type); free(p->pt); }
 static bool path_eq(const void *a, const void *b);
@@ -47,6 +48,7 @@ PCG_EXPORT unsigned long PCG(CGPathGetTypeID)(void) { PCG_CALL(); path_init(); r
 
 PCG_EXPORT void PCG(CGPathMoveToPoint)(pcg_path_ref p, const pcg_affine *m, pcg_float x, pcg_float y) {
     PCG_CALL();
+    if (!p->building) p->prim = false;
     pcg_point q = tx(m, x, y);
     if (p->n && p->type[p->n - 1] == EL_MOVE) { p->pt[p->npt - 1] = q; } /* a move after a move replaces it */
     else put(p, EL_MOVE, &q, 1);
@@ -54,35 +56,46 @@ PCG_EXPORT void PCG(CGPathMoveToPoint)(pcg_path_ref p, const pcg_affine *m, pcg_
 }
 PCG_EXPORT void PCG(CGPathAddLineToPoint)(pcg_path_ref p, const pcg_affine *m, pcg_float x, pcg_float y) {
     PCG_CALL();
+    if (!p->building) p->prim = false;
     pcg_point q = tx(m, x, y);
     if (!p->hascur) return; /* measured: no current point, the call is ignored */
     put(p, EL_LINE, &q, 1); p->cur = q; p->hascur = true;
 }
 PCG_EXPORT void PCG(CGPathAddQuadCurveToPoint)(pcg_path_ref p, const pcg_affine *m, pcg_float cx, pcg_float cy, pcg_float x, pcg_float y) {
     PCG_CALL();
+    if (!p->building) p->prim = false;
     pcg_point q[2] = {tx(m, cx, cy), tx(m, x, y)};
     if (!p->hascur) return;
     put(p, EL_QUAD, q, 2); p->cur = q[1]; p->hascur = true;
 }
 PCG_EXPORT void PCG(CGPathAddCurveToPoint)(pcg_path_ref p, const pcg_affine *m, pcg_float c1x, pcg_float c1y, pcg_float c2x, pcg_float c2y, pcg_float x, pcg_float y) {
     PCG_CALL();
+    if (!p->building) p->prim = false;
     pcg_point q[3] = {tx(m, c1x, c1y), tx(m, c2x, c2y), tx(m, x, y)};
     if (!p->hascur) return;
     put(p, EL_CURVE, q, 3); p->cur = q[2]; p->hascur = true;
 }
 PCG_EXPORT void PCG(CGPathCloseSubpath)(pcg_path_ref p) {
     PCG_CALL();
+    if (!p->building) p->prim = false;
     if (!p->n || p->type[p->n - 1] == EL_CLOSE) return;
     put(p, EL_CLOSE, NULL, 0); p->cur = p->start;
 }
+static void prim_begin(pcg_path_ref p, const pcg_affine *m, pcg_rect r, bool *lone) {
+    *lone = p->n == 0 && (!m || PCG(CGAffineTransformIsIdentity)(*m));
+    p->building = true; p->primrect = PCG(CGRectStandardize)(r);
+}
+static void prim_end(pcg_path_ref p, bool lone) { p->building = false; p->prim = lone; }
 PCG_EXPORT void PCG(CGPathAddRect)(pcg_path_ref p, const pcg_affine *m, pcg_rect r) {
     PCG_CALL();
+    bool lone; prim_begin(p, m, r, &lone);
     pcg_float x0 = PCG(CGRectGetMinX)(r), y0 = PCG(CGRectGetMinY)(r), x1 = PCG(CGRectGetMaxX)(r), y1 = PCG(CGRectGetMaxY)(r);
     PCG(CGPathMoveToPoint)(p, m, x0, y0);
     PCG(CGPathAddLineToPoint)(p, m, x1, y0);
     PCG(CGPathAddLineToPoint)(p, m, x1, y1);
     PCG(CGPathAddLineToPoint)(p, m, x0, y1);
     PCG(CGPathCloseSubpath)(p);
+    prim_end(p, lone);
 }
 PCG_EXPORT void PCG(CGPathAddLines)(pcg_path_ref p, const pcg_affine *m, const pcg_point *pts, size_t n) {
     PCG_CALL();
@@ -93,6 +106,7 @@ PCG_EXPORT void PCG(CGPathAddLines)(pcg_path_ref p, const pcg_affine *m, const p
 #define KAPPA 0.5522847498 /* Apple's constant, from the measured control points */
 PCG_EXPORT void PCG(CGPathAddEllipseInRect)(pcg_path_ref p, const pcg_affine *m, pcg_rect r) {
     PCG_CALL();
+    bool lone; prim_begin(p, m, r, &lone);
     r = PCG(CGRectStandardize)(r);
     /* Apple: centre = origin + size/2, edges = centre -/+ radius (measured: the last bits differ otherwise) */
     pcg_float rx = r.size.width * 0.5, ry = r.size.height * 0.5, mx = r.origin.x + rx, my = r.origin.y + ry;
@@ -103,6 +117,7 @@ PCG_EXPORT void PCG(CGPathAddEllipseInRect)(pcg_path_ref p, const pcg_affine *m,
     PCG(CGPathAddCurveToPoint)(p, m, x0, my - ry * KAPPA, mx - rx * KAPPA, y0, mx, y0);
     PCG(CGPathAddCurveToPoint)(p, m, mx + rx * KAPPA, y0, x1, my - ry * KAPPA, x1, my);
     PCG(CGPathCloseSubpath)(p);
+    prim_end(p, lone);
 }
 /* Apple starts at (maxX, midY), goes up the right side and round anticlockwise (measured).  Its corner points carry
  * rounding noise of about 1e-16 (they come from a different construction); ours are exact, so rounded rects agree
@@ -141,11 +156,15 @@ PCG_EXPORT void PCG(CGPathAddArc)(pcg_path_ref p, const pcg_affine *m, pcg_float
     int nseg = (int)ceil(fabs(sweep) / (M_PI / 2) - 1e-12);
     if (nseg < 1) nseg = 1;
     pcg_float d = sweep / nseg, k = 4.0 / 3.0 * tan(d / 4);
-    if (fabs(fabs(d) - M_PI / 2) < 1e-12) k = 0.5522847498 * (d < 0 ? -1 : 1); /* Apple's constant for a quarter turn */
+    bool quarter = fabs(fabs(d) - M_PI / 2) < 1e-12; /* quarter turns: rotate the unit vector exactly, no trig noise */
+    if (quarter) k = 0.5522847498 * (d < 0 ? -1 : 1); /* Apple's constant for a quarter turn */
+    pcg_float c0 = cos(a0), s0 = sin(a0);
     for (int i = 0; i < nseg; i++) {
-        pcg_float s = a0 + i * d, e = i == nseg - 1 ? a1 : a0 + (i + 1) * d;
-        pcg_float c0 = cos(s), s0 = sin(s), c1 = cos(e), s1 = sin(e);
+        pcg_float c1, s1;
+        if (quarter) { if (d > 0) { c1 = -s0; s1 = c0; } else { c1 = s0; s1 = -c0; } }
+        else { pcg_float e = i == nseg - 1 ? a1 : a0 + (i + 1) * d; c1 = cos(e); s1 = sin(e); }
         PCG(CGPathAddCurveToPoint)(p, m, x + r * (c0 - k * s0), y + r * (s0 + k * c0), x + r * (c1 + k * s1), y + r * (s1 - k * c1), x + r * c1, y + r * s1);
+        c0 = c1; s0 = s1;
     }
 }
 PCG_EXPORT void PCG(CGPathAddPath)(pcg_path_ref p, const pcg_affine *m, pcg_path_ref s) {
@@ -174,6 +193,7 @@ PCG_EXPORT bool PCG(CGPathIsEmpty)(pcg_path_ref p) { PCG_CALL(); return p->n == 
 PCG_EXPORT pcg_point PCG(CGPathGetCurrentPoint)(pcg_path_ref p) { PCG_CALL(); return p->hascur ? p->cur : (pcg_point){0, 0}; }
 PCG_EXPORT pcg_rect PCG(CGPathGetBoundingBox)(pcg_path_ref p) {
     PCG_CALL();
+    if (p->prim) return p->primrect;
     if (!p->npt) return PCG(CGRectNull);
     pcg_float x0 = INFINITY, y0 = INFINITY, x1 = -INFINITY, y1 = -INFINITY;
     for (int i = 0; i < p->npt; i++) {
@@ -200,6 +220,7 @@ static void extent(pcg_float p0, pcg_float p1, pcg_float p2, pcg_float p3, pcg_f
 }
 PCG_EXPORT pcg_rect PCG(CGPathGetPathBoundingBox)(pcg_path_ref p) {
     PCG_CALL();
+    if (p->prim) return p->primrect;
     if (!p->npt) return PCG(CGRectNull);
     pcg_float x0 = INFINITY, y0 = INFINITY, x1 = -INFINITY, y1 = -INFINITY;
     pcg_point cur = {0, 0};

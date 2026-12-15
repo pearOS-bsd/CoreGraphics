@@ -167,8 +167,8 @@ static void paint(struct pcg_context *c, pcg_rect d, bool clear) {
             unsigned o;
             if (c->model == CS_GRAY) {
                 /* gray scales by coverage with rounding (RGB truncates): measured */
-                sr = cov8 == 255 ? fr : div255(fr * cov8);
-                keep = 255 - (g->blend == 17 ? cov8 : cov8 == 255 ? fa : div255(fa * cov8));
+                sr = cov8 == 255 ? fr : rnd32((float)(fr * cv));
+                keep = 255 - (g->blend == 17 ? cov8 : cov8 == 255 ? fa : rnd32((float)(fa * cv)));
                 o = sr + div255(p[0] * keep); p[0] = o > 255 ? 255 : o;
                 continue;
             }
