@@ -811,6 +811,33 @@ static void images(void) {
         printf("iq.restore %d\n", (int)CGContextGetInterpolationQuality(c));
         CGContextRelease(c);
     }
+    /* 2D weights: a 5x5 picture with one centre pixel, scaled 4x at four origin offsets, three impulse values */
+    {
+        int vals[3] = {255, 200, 77};
+        double offs[4][2] = {{0, 0}, {0.5, 0.5}, {0.5, 0}, {0, 0.5}};
+        for (int vi = 0; vi < 3; vi++) for (int oi = 0; oi < 4; oi++) {
+            unsigned char r5[25] = {0}; r5[12] = (unsigned char)vals[vi];
+            CGDataProviderRef p = CGDataProviderCreateWithData(NULL, r5, 25, NULL);
+            CGImageRef ii = CGImageCreate(5, 5, 8, 8, 5, gray, kCGImageAlphaNone, p, NULL, false, 0);
+            CGContextRef c = mk(20, 20, 1, kCGImageAlphaNone);
+            CGContextDrawImage(c, CGRectMake(offs[oi][0], -offs[oi][1], 20, 20), ii);
+            sprintf(tag, "kern2.v%d.o%d", vi, oi); dump(tag, c);
+            CGContextRelease(c); CGImageRelease(ii); CGDataProviderRelease(p);
+        }
+        /* colour: a red/transparent edge to see whether the colour is blended premultiplied */
+        unsigned char px[8] = {255, 0, 0, 255, 0, 0, 255, 0}; /* rgba: opaque red, then blue with alpha 0 (premultiplied) */
+        CGDataProviderRef p = CGDataProviderCreateWithData(NULL, px, 8, NULL);
+        CGImageRef ii = CGImageCreate(2, 1, 8, 32, 8, rgb, kCGImageAlphaPremultipliedLast, p, NULL, false, 0);
+        CGContextRef c = mk(8, 1, 0, dinfo[0]);
+        CGContextDrawImage(c, CGRectMake(0, 0, 8, 1), ii); dump("kern.alpha", c);
+        CGContextRelease(c); CGImageRelease(ii); CGDataProviderRelease(p);
+        unsigned char px2[8] = {255, 0, 0, 255, 0, 0, 255, 128};
+        p = CGDataProviderCreateWithData(NULL, px2, 8, NULL);
+        ii = CGImageCreate(2, 1, 8, 32, 8, rgb, kCGImageAlphaLast_, p, NULL, false, 0);
+        c = mk(8, 1, 0, dinfo[0]);
+        CGContextDrawImage(c, CGRectMake(0, 0, 8, 1), ii); dump("kern.alpha2", c);
+        CGContextRelease(c); CGImageRelease(ii); CGDataProviderRelease(p);
+    }
     /* contexts to images, copy semantics, sub-images */
     for (int f = 0; f < 8; f++) {
         CGBitmapInfo fi[] = {kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little, kCGImageAlphaPremultipliedLast, kCGImageAlphaNoneSkipFirst,
