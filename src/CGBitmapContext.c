@@ -710,9 +710,9 @@ static const unsigned short dither16[16][16] = {
 /* A vertical axis (device dx == 0) reads a different column of the matrix: measured (ditherprobe3) as the column
  * index popcount(x) + (x >= 8) for x = 0..15, i.e. only the first six columns are used. Reversed and diagonal axes use the table above. */
 static const unsigned char dither_vcol[16] = {0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 4, 3, 4, 4, 5};
-static int dither_vert;
+static int dither_vert, dither_half;
 static long dither_ox, dither_oy; /* matrix origin: the corner of the painted region (see CGContextDrawLinearGradient) */
-static float dither_add(long x, long y) { x -= dither_ox; y -= dither_oy; return ((float)dither16[y & 15][dither_vert ? dither_vcol[x & 15] : (x & 15)] - 0.5f) / 256.0f; }
+static float dither_add(long x, long y) { x -= dither_ox; y -= dither_oy; if (dither_half) x = (x + 1) >> 1; return ((float)dither16[y & 15][dither_vert ? dither_vcol[x & 15] : (x & 15)] - 0.5f) / 256.0f; }
 /* colour of the gradient at t in [0,1]: piecewise linear between stops (float), out = r g b a (premultiplied later) */
 static void grad_color(const struct pcg_gradient *g, double t, double *out) {
     int nc = g->ncomp + 1; size_t n = g->n, i = 0;
@@ -748,7 +748,7 @@ PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient
     /* Apple samples the gradient from a lookup table of K cells along the axis (K = 16 * ceil((device length + 2) / 16) - 2,
      * measured for lengths 3..4000): the colour of a pixel is the colour at the centre of its cell; outside the axis it is the end colour */
     pcg_point ds = PCG(CGPointApplyAffineTransform)(start, c->gs->ctm), de = PCG(CGPointApplyAffineTransform)(end, c->gs->ctm);
-    dither_vert = ds.x == de.x && ds.y != de.y;
+    dither_vert = ds.x == de.x && ds.y != de.y; dither_half = 0;
     /* The dither matrix starts at the top left corner of the region the gradient paints: the context rectangle cut by the
      * half planes at the start and end of the axis (when they are not extended). Measured on a diagonal axis: shifted by one pixel. */
     {
@@ -796,7 +796,7 @@ PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient
 /* Radial gradient: the two circles (c0, r0) and (c1, r1) as in CoreGraphics: a pixel takes the colour of the largest s whose
  * circle (centre c0 + s (c1 - c0), radius r0 + s (r1 - r0) >= 0) passes through it; s outside [0, 1] only with the extend options
  * (1 before the start, 2 after the end). The lookup-table cell rule of the linear gradient is applied to s with
- * K from the radius difference: UNFITTED, no measurement of Apple's radial gradients yet (probe gradprobe6). */
+ * K from the extent of the circle family and the dither rules: fitted on gradprobe6 (see below). */
 PCG_EXPORT void PCG(CGContextDrawRadialGradient)(pcg_context_ref c, pcg_gradient_ref g, pcg_point sc, pcg_float sr, pcg_point ec, pcg_float er, unsigned options) {
     PCG_CALL();
     if (!g) return;
@@ -804,9 +804,28 @@ PCG_EXPORT void PCG(CGContextDrawRadialGradient)(pcg_context_ref c, pcg_gradient
     double cdx = ec.x - sc.x, cdy = ec.y - sc.y, dr = er - sr;
     double A = cdx * cdx + cdy * cdy - dr * dr;
     pcg_point ds = PCG(CGPointApplyAffineTransform)(sc, c->gs->ctm), de = PCG(CGPointApplyAffineTransform)(ec, c->gs->ctm);
-    (void)ds; (void)de;
-    dither_vert = 0; dither_ox = 0; dither_oy = 0;
-    double K = 16 * ceil((fabs(dr) + 2) / 16) - 2;
+    /* Measured (probes gradprobe6, 12 shapes): the table size follows the largest extent of the circle family in device
+     * pixels, L = |centre distance| + max(r0, r1), K = 16 * ceil((L + 2) / 16) - 2 (lengths 14..206 seen: K 14, 30, 46, 206). */
+    pcg_affine m = c->gs->ctm;
+    double scale = sqrt(fabs(m.a * m.d - m.b * m.c));
+    double cd = sqrt((de.x - ds.x) * (de.x - ds.x) + (de.y - ds.y) * (de.y - ds.y));
+    double K = 16 * ceil((cd + (sr > er ? sr : er) * scale + 2) / 16) - 2;
+    /* Dither: the same 16 x 16 matrix, rows = buffer row, columns = pixel x; but when the start is a point on the end centre
+     * (a plain circle) the column index is (x + 1) >> 1. The origin is the top left of the painted region: the whole context
+     * with an extend option, else the box of the union of both circles (floor). */
+    dither_vert = 0;
+    dither_half = sr == 0 && ec.x == sc.x && ec.y == sc.y;
+    {
+        double bx0 = 0, by0 = 0;
+        if (!PCG(CGRectIsNull)(c->gs->box)) { if (c->gs->box.origin.x > bx0) bx0 = c->gs->box.origin.x; if (c->gs->box.origin.y > by0) by0 = c->gs->box.origin.y; }
+        if (!(options & 3)) {
+            double rs = sr * scale, re = er * scale;
+            double ux = ds.x - rs < de.x - re ? ds.x - rs : de.x - re, uy = ds.y - rs < de.y - re ? ds.y - rs : de.y - re;
+            if (ux > bx0) bx0 = ux;
+            if (uy > by0) by0 = uy;
+        }
+        dither_ox = (long)floor(bx0 + 1e-9); dither_oy = (long)floor(by0 + 1e-9);
+    }
     for (long y = 0; y < (long)c->h; y++) for (long x = 0; x < (long)c->w; x++) {
         pcg_point p = PCG(CGPointApplyAffineTransform)((pcg_point){x + 0.5, y + 0.5}, inv);
         double px = p.x - sc.x, py = p.y - sc.y;
