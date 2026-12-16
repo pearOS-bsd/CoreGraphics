@@ -1199,6 +1199,27 @@ static void ditherprobe3(void) {
     CGColorSpaceRelease(rgb);
 }
 
+/* radial gradients: concentric, offset, start radius > 0, extend options, a scaled CTM; black to white */
+static void gradprobe6(void) {
+    const CGBitmapInfo bi = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGFloat bw[] = {0, 0, 0, 1, 1, 1, 1, 1};
+    struct { const char *n; double sx, sy, sr, ex, ey, er; int opt; double scale; } P[] = {
+        {"conc", 32, 32, 0, 32, 32, 28, 3, 1}, {"conc0", 32, 32, 0, 32, 32, 28, 0, 1}, {"conc1", 32, 32, 0, 32, 32, 28, 1, 1}, {"conc2", 32, 32, 0, 32, 32, 28, 2, 1},
+        {"ring", 32, 32, 8, 32, 32, 24, 3, 1}, {"ring0", 32, 32, 8, 32, 32, 24, 0, 1}, {"off", 24, 32, 0, 40, 32, 20, 3, 1}, {"off0", 24, 32, 0, 40, 32, 20, 0, 1},
+        {"big", 32, 32, 0, 32, 32, 200, 3, 1}, {"sm", 32, 32, 0, 32, 32, 6, 3, 1}, {"sc", 16, 16, 0, 16, 16, 14, 3, 2}, {"inv", 32, 32, 28, 32, 32, 0, 3, 1},
+    };
+    for (size_t i = 0; i < sizeof P / sizeof *P; i++) {
+        CGGradientRef g = CGGradientCreateWithColorComponents(rgb, bw, NULL, 2);
+        CGContextRef c = mk(64, 64, 0, bi);
+        CGContextScaleCTM(c, P[i].scale, P[i].scale);
+        CGContextDrawRadialGradient(c, g, CGPointMake(P[i].sx, P[i].sy), P[i].sr, CGPointMake(P[i].ex, P[i].ey), P[i].er, P[i].opt);
+        char tag[64]; sprintf(tag, "g6.%s", P[i].n); dump(tag, c);
+        CGGradientRelease(g); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(rgb);
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1217,6 +1238,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "gradprobe3")) gradprobe3();
     if (all || !strcmp(which, "gradprobe4")) gradprobe4();
     if (all || !strcmp(which, "gradprobe5")) gradprobe5();
+    if (all || !strcmp(which, "gradprobe6")) gradprobe6();
     if (all || !strcmp(which, "ditherprobe3")) ditherprobe3();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");

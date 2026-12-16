@@ -7,7 +7,7 @@ CoreGraphics: contexts, paths, images, colour spaces, PDF.
 Source: our own code, fitted to Apple's measured output; the Onyx2D/Cocotron sources under `upstream/` (MIT) were read, not used yet.
 
 ## Round 3 (2026-12-16): path clipping, path state, gradients (started)
-Added: `CGContextClip`, `CGContextEOClip`, `CGContextClipToRects`, `CGContextGetClipBoundingBox`, `CGContextIsPathEmpty`, `CGContextGetPathCurrentPoint`, `CGContextGetPathBoundingBox`, `CGContextCopyPath`, `CGContextDrawPath`, `CGContextFillRects`, `CGContextStrokeRectWithWidth`, `CGContextSetStrokeColorWithColor`, `CGGradient` (CreateWithColorComponents, Retain, Release, GetTypeID), `CGContextDrawLinearGradient`; rotated `CGContextClipToRect` works.  189 of 727 functions named (26.0 %).
+Added: `CGContextClip`, `CGContextEOClip`, `CGContextClipToRects`, `CGContextGetClipBoundingBox`, `CGContextIsPathEmpty`, `CGContextGetPathCurrentPoint`, `CGContextGetPathBoundingBox`, `CGContextCopyPath`, `CGContextDrawPath`, `CGContextFillRects`, `CGContextStrokeRectWithWidth`, `CGContextSetStrokeColorWithColor`, `CGGradient` (CreateWithColorComponents, Retain, Release, GetTypeID), `CGContextDrawLinearGradient`, `CGContextDrawRadialGradient` (geometry only, lookup-table rule not fitted yet); rotated `CGContextClipToRect` works.  190 of 727 functions named (26.1 %).
 Measured against Apple on macos-15-intel (x86_64): 14,386 of 15,411 lines identical (93.3 %), static = interposed.  Path clip pixel rows 235/240, path state queries all equal, constant-colour gradients exact (Apple dithers gradients with a fixed 16 x 16 matrix, now in `CGBitmapContext.c`), full-range linear ramps not yet (see docs `development/COREGRAPHICS-PARITY.md`, Round 3).  Radial gradients and shadings are not there.
 The comparison workflow now runs on `macos-latest` (arm64) and `macos-15-intel` (x86_64, what the Mac VM is).
 
@@ -61,3 +61,5 @@ Known differences (each is a group in `cmp-*.txt`, nothing hidden):
 ## Upstream sources (starting point)
 `upstream/` holds unmodified source of other open projects (see [PROVENANCE.md](PROVENANCE.md): origin, commit, licence), taken so that this repository starts from working code instead of from nothing.  Our own work goes beside it, not inside it.
 The survey of the projects these come from: https://github.com/pearOS-bsd/docs/blob/main/development/EXISTING-PROJECTS.md
+
+Round 4: linear gradients now follow Apple's lookup-table sampling (K = 16 * ceil((L + 2) / 16) - 2 cells, colour at the cell centre), the vertical-axis dither columns, the dither origin and the context alpha rule; every gradient probe is equal to Apple's x86_64 output except 8 pixels at cell boundaries; 21,162 of 22,243 output lines identical overall (95.1 %).  Radial: geometry implemented, fit pending (probe `gradprobe6`).

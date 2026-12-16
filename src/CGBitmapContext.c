@@ -793,6 +793,43 @@ PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient
     }
 }
 
+/* Radial gradient: the two circles (c0, r0) and (c1, r1) as in CoreGraphics: a pixel takes the colour of the largest s whose
+ * circle (centre c0 + s (c1 - c0), radius r0 + s (r1 - r0) >= 0) passes through it; s outside [0, 1] only with the extend options
+ * (1 before the start, 2 after the end). The lookup-table cell rule of the linear gradient is applied to s with
+ * K from the radius difference: UNFITTED, no measurement of Apple's radial gradients yet (probe gradprobe6). */
+PCG_EXPORT void PCG(CGContextDrawRadialGradient)(pcg_context_ref c, pcg_gradient_ref g, pcg_point sc, pcg_float sr, pcg_point ec, pcg_float er, unsigned options) {
+    PCG_CALL();
+    if (!g) return;
+    pcg_affine inv = PCG(CGAffineTransformInvert)(c->gs->ctm);
+    double cdx = ec.x - sc.x, cdy = ec.y - sc.y, dr = er - sr;
+    double A = cdx * cdx + cdy * cdy - dr * dr;
+    pcg_point ds = PCG(CGPointApplyAffineTransform)(sc, c->gs->ctm), de = PCG(CGPointApplyAffineTransform)(ec, c->gs->ctm);
+    (void)ds; (void)de;
+    dither_vert = 0; dither_ox = 0; dither_oy = 0;
+    double K = 16 * ceil((fabs(dr) + 2) / 16) - 2;
+    for (long y = 0; y < (long)c->h; y++) for (long x = 0; x < (long)c->w; x++) {
+        pcg_point p = PCG(CGPointApplyAffineTransform)((pcg_point){x + 0.5, y + 0.5}, inv);
+        double px = p.x - sc.x, py = p.y - sc.y;
+        double B = px * cdx + py * cdy + sr * dr, C = px * px + py * py - sr * sr;
+        double best = 0; bool have = false;
+        double cand[2]; int nc = 0;
+        if (fabs(A) < 1e-12) { if (fabs(B) > 1e-12) cand[nc++] = C / (2 * B); }
+        else { double disc = B * B - A * C; if (disc >= 0) { double q = sqrt(disc); cand[nc++] = (B + q) / A; cand[nc++] = (B - q) / A; } }
+        for (int i = 0; i < nc; i++) {
+            double s = cand[i];
+            if (sr + s * dr < 0) continue;
+            if (s < 0 && !(options & 1)) continue;
+            if (s > 1 && !(options & 2)) continue;
+            if (!have || s > best) { best = s; have = true; }
+        }
+        if (!have) continue;
+        double t = best;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        else if (t > 0) { double j = floor(t * K - 0.002); if (j < 0) j = 0; if (j > K - 1) j = K - 1; t = (j + 0.5) / K; }
+        grad_pixel(c, g, t, x, y);
+    }
+}
+
 /* ---- images ---- */
 #include "pcg_image.h"
 PCG_EXPORT pcg_colorspace_ref PCG(CGBitmapContextGetColorSpace)(pcg_context_ref c) { PCG_CALL(); return c->cs; }

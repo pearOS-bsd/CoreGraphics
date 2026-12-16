@@ -78,6 +78,7 @@ PCG_EXPORT void PCG(CGContextFillRects)(pcg_context_ref c, const pcg_rect *rects
 PCG_EXPORT void PCG(CGContextStrokeRectWithWidth)(pcg_context_ref c, pcg_rect r, pcg_float w);
 PCG_EXPORT void PCG(CGContextSetStrokeColorWithColor)(pcg_context_ref c, pcg_color_ref col);
 PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient_ref g, pcg_point start, pcg_point end, unsigned options);
+PCG_EXPORT void PCG(CGContextDrawRadialGradient)(pcg_context_ref c, pcg_gradient_ref g, pcg_point sc, pcg_float sr, pcg_point ec, pcg_float er, unsigned options);
 PCG_EXPORT pcg_colorspace_ref PCG(CGBitmapContextGetColorSpace)(pcg_context_ref c);
 PCG_EXPORT pcg_bitmap_info PCG(CGBitmapContextGetBitmapInfo)(pcg_context_ref c);
 PCG_EXPORT unsigned PCG(CGBitmapContextGetAlphaInfo)(pcg_context_ref c);
