@@ -7,7 +7,9 @@
 static void ctx_init(void);
 enum { CS_RGB = 1, CS_GRAY = 2 };
 
+struct cmask { int ref; uint8_t m[]; }; /* path clip: 8-bit coverage per device pixel, shared between saved states */
 struct gstate {
+    struct cmask *mask;
     pcg_affine ctm;
     pcg_float fill[4]; /* r g b a, or gray in [0] */
     pcg_float alpha;
@@ -30,6 +32,8 @@ struct pcg_context {
     struct gstate *gs;
     pcg_path_ref path; /* current path, in device space */
 };
+
+static void mask_unref(struct cmask *m) { if (m && --m->ref == 0) free(m); }
 
 PCG_EXPORT pcg_context_ref PCG(CGBitmapContextCreate)(void *data, size_t width, size_t height, size_t bpc, size_t bpr,
                                                        pcg_colorspace_ref cs, pcg_bitmap_info info) {
@@ -86,11 +90,12 @@ PCG_EXPORT size_t PCG(CGBitmapContextGetBitsPerPixel)(pcg_context_ref c) { PCG_C
 PCG_EXPORT void PCG(CGContextSaveGState)(pcg_context_ref c) {
     PCG_CALL();
     struct gstate *g = malloc(sizeof *g); *g = *c->gs; g->next = c->gs; c->gs = g;
+    if (g->mask) g->mask->ref++;
 }
 PCG_EXPORT void PCG(CGContextRestoreGState)(pcg_context_ref c) {
     PCG_CALL();
     if (!c->gs->next) return;
-    struct gstate *g = c->gs; c->gs = g->next; free(g);
+    struct gstate *g = c->gs; c->gs = g->next; mask_unref(g->mask); free(g);
 }
 PCG_EXPORT void PCG(CGContextConcatCTM)(pcg_context_ref c, pcg_affine t) { PCG_CALL(); c->gs->ctm = PCG(CGAffineTransformConcat)(t, c->gs->ctm); }
 PCG_EXPORT void PCG(CGContextTranslateCTM)(pcg_context_ref c, pcg_float tx, pcg_float ty) { PCG_CALL(); c->gs->ctm = PCG(CGAffineTransformTranslate)(c->gs->ctm, tx, ty); }
@@ -109,7 +114,7 @@ PCG_EXPORT int PCG(CGContextGetInterpolationQuality)(pcg_context_ref c) { PCG_CA
 PCG_EXPORT void PCG(CGContextSetBlendMode)(pcg_context_ref c, int m) { PCG_CALL(); c->gs->blend = m; }
 static void ctx_fin(void *o) {
     struct pcg_context *c = o;
-    while (c->gs) { struct gstate *n = c->gs->next; free(c->gs); c->gs = n; }
+    while (c->gs) { struct gstate *n = c->gs->next; mask_unref(c->gs->mask); free(c->gs); c->gs = n; }
     if (c->path) pcg_obj_release(c->path);
     pcg_obj_release(c->cs);
     if (c->own) free(c->data);
@@ -150,6 +155,16 @@ static unsigned cover8(pcg_rect d, long px, long py) {
     if (x1 <= x0 || y1 <= y0) return 0;
     unsigned cx = (unsigned)((x1 - x0) * 255.0 + 1e-9), cy = (unsigned)((y1 - y0) * 255.0 + 1e-9);
     return cx * cy / 255;
+}
+static unsigned clipcov(struct pcg_context *c, long x, long y) {
+    unsigned cc = cover8(c->gs->clip, x, y);
+    if (cc && c->gs->mask) cc = cc * c->gs->mask->m[(size_t)y * c->w + (size_t)x] / 255;
+    return cc;
+}
+static pcg_float clipf(struct pcg_context *c, long x, long y) {
+    pcg_float f = coverf(c->gs->clip, x, y);
+    if (f > 0 && c->gs->mask) f *= c->gs->mask->m[(size_t)y * c->w + (size_t)x] / 255.0;
+    return f;
 }
 /* Apple's 8-bit pipeline, measured on a macOS runner (test sweep, 572 of 572 pixels equal):
  *   source alpha byte  sa = round(A * 255), A in float
@@ -202,7 +217,6 @@ static void blend_px(struct pcg_context *c, uint8_t *p, const struct src *s, uns
     o = sa + div255(p[c->off_a] * keep); p[c->off_a] = o > 255 ? 255 : o;
 }
 static void paint(struct pcg_context *c, pcg_rect d, bool clear, bool stroke) {
-    struct gstate *g = c->gs;
     d = quant(d);
     long x0 = (long)floor(fmax(d.origin.x, 0)), y0 = (long)floor(fmax(d.origin.y, 0));
     long x1 = (long)ceil(fmin(d.origin.x + d.size.width, (pcg_float)c->w)), y1 = (long)ceil(fmin(d.origin.y + d.size.height, (pcg_float)c->h));
@@ -210,14 +224,15 @@ static void paint(struct pcg_context *c, pcg_rect d, bool clear, bool stroke) {
     for (long y = y0; y < y1; y++) {
         uint8_t *row = (uint8_t *)c->data + (size_t)y * c->bpr;
         for (long x = x0; x < x1; x++) {
-            unsigned cov8 = cover8(d, x, y), cc = cover8(g->clip, x, y);
+            unsigned cov8 = cover8(d, x, y), cc = clipcov(c, x, y);
             if (cc != 255) cov8 = cov8 * cc / 255;
             if (cov8 == 0) continue;
-            blend_px(c, row + (size_t)x * c->bpp, &s, cov8, coverf(d, x, y) * coverf(g->clip, x, y));
+            blend_px(c, row + (size_t)x * c->bpp, &s, cov8, coverf(d, x, y) * clipf(c, x, y));
         }
     }
 }
 static void fill_path(struct pcg_context *c, bool evenodd);
+static double *path_acc(struct pcg_context *c);
 PCG_EXPORT void PCG(CGContextFillRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL();
     pcg_affine t = c->gs->ctm;
@@ -323,7 +338,6 @@ static void flat_curve(double *a, int w, int h, int st, pcg_point p0, pcg_point 
 }
 static void composite_acc(struct pcg_context *c, const double *acc, bool evenodd, bool stroke) {
     int w = (int)c->w, h = (int)c->h, stride = w + 2;
-    struct gstate *g = c->gs;
     struct src s = make_src(c, false, stroke);
     for (int y = 0; y < h; y++) {
         double sum = 0;
@@ -332,7 +346,7 @@ static void composite_acc(struct pcg_context *c, const double *acc, bool evenodd
             double v = fabs(sum);
             if (evenodd) { v = fmod(v, 2.0); if (v > 1) v = 2 - v; } else if (v > 1) v = 1;
             unsigned cov8 = (unsigned)(v * 256.0 + 1e-9); if (cov8 > 255) cov8 = 255;
-            unsigned cc = cover8(g->clip, x, y);
+            unsigned cc = clipcov(c, x, y);
             if (cc != 255) cov8 = cov8 * cc / 255;
             if (cov8 == 0) continue;
             blend_px(c, (uint8_t *)c->data + (size_t)y * c->bpr + (size_t)x * c->bpp, &s, cov8, v);
@@ -354,9 +368,18 @@ static void fill_path(struct pcg_context *c, bool evenodd) {
             return;
         }
     }
+    double *acc = path_acc(c);
+    if (!acc) return;
+    composite_acc(c, acc, evenodd, false);
+    free(acc);
+}
+/* accumulation buffer of the current path (device space); NULL when empty */
+static double *path_acc(struct pcg_context *c) {
+    struct pcg_path *p = c->path;
+    if (!p || !p->n) return NULL;
     int w = (int)c->w, h = (int)c->h, stride = w + 2;
     double *acc = calloc((size_t)stride * (size_t)h, sizeof(double));
-    if (!acc) return;
+    if (!acc) return NULL;
     pcg_point start = {0, 0}, cur = {0, 0};
     bool open = false;
     #define QV(pt) ((pcg_point){floor((pt).x * 256 + .5) / 256, floor((pt).y * 256 + .5) / 256})
@@ -375,8 +398,7 @@ static void fill_path(struct pcg_context *c, bool evenodd) {
         }
     }
     if (open) LINE(cur, start);
-    composite_acc(c, acc, evenodd, false);
-    free(acc);
+    return acc;
 }
 PCG_EXPORT void PCG(CGContextFillPath)(pcg_context_ref c) { PCG_CALL(); fill_path(c, false); PCG(CGContextBeginPath)(c); }
 PCG_EXPORT void PCG(CGContextEOFillPath)(pcg_context_ref c) { PCG_CALL(); fill_path(c, true); PCG(CGContextBeginPath)(c); }
@@ -554,6 +576,113 @@ PCG_EXPORT void PCG(CGContextStrokeEllipseInRect)(pcg_context_ref c, pcg_rect r)
     PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddEllipseInRect)(c, r); PCG(CGContextStrokePath)(c);
 }
 
+/* ---- path clipping, path queries, DrawPath and the rect conveniences ---- */
+static bool lone_axis_rect(struct pcg_path *p, pcg_rect *r) {
+    if (p->n != 5 || p->type[0] != EL_MOVE || p->type[1] != EL_LINE || p->type[2] != EL_LINE || p->type[3] != EL_LINE || p->type[4] != EL_CLOSE) return false;
+    pcg_point *q = p->pt;
+    bool axis = (q[0].y == q[1].y && q[1].x == q[2].x && q[2].y == q[3].y && q[3].x == q[0].x) ||
+                (q[0].x == q[1].x && q[1].y == q[2].y && q[2].x == q[3].x && q[3].y == q[0].y);
+    if (!axis) return false;
+    pcg_float x0 = fmin(fmin(q[0].x, q[1].x), fmin(q[2].x, q[3].x)), x1 = fmax(fmax(q[0].x, q[1].x), fmax(q[2].x, q[3].x));
+    pcg_float y0 = fmin(fmin(q[0].y, q[1].y), fmin(q[2].y, q[3].y)), y1 = fmax(fmax(q[0].y, q[1].y), fmax(q[2].y, q[3].y));
+    *r = (pcg_rect){{x0, y0}, {x1 - x0, y1 - y0}};
+    return true;
+}
+static void clip_current(struct pcg_context *c, bool evenodd) {
+    struct gstate *g = c->gs;
+    pcg_rect r;
+    if (c->path && c->path->n && lone_axis_rect(c->path, &r) && !g->mask) {
+        g->clip = PCG(CGRectIntersection)(g->clip, r);
+        if (PCG(CGRectIsNull)(g->clip)) g->clip = (pcg_rect){{0, 0}, {0, 0}};
+        return;
+    }
+    size_t n = c->w * c->h;
+    struct cmask *m = malloc(sizeof *m + n);
+    if (!m) return;
+    m->ref = 1;
+    double *acc = path_acc(c);
+    if (!acc) memset(m->m, 0, n); /* empty path: nothing is inside */
+    else {
+        int w = (int)c->w, h = (int)c->h, stride = w + 2;
+        for (int y = 0; y < h; y++) {
+            double sum = 0;
+            for (int x = 0; x < w; x++) {
+                sum += acc[(size_t)y * stride + x];
+                double v = fabs(sum);
+                if (evenodd) { v = fmod(v, 2.0); if (v > 1) v = 2 - v; } else if (v > 1) v = 1;
+                unsigned cov8 = (unsigned)(v * 256.0 + 1e-9); if (cov8 > 255) cov8 = 255;
+                if (g->mask) cov8 = cov8 * g->mask->m[(size_t)y * w + x] / 255;
+                m->m[(size_t)y * w + x] = (uint8_t)cov8;
+            }
+        }
+        free(acc);
+    }
+    mask_unref(g->mask); g->mask = m;
+}
+PCG_EXPORT void PCG(CGContextClip)(pcg_context_ref c) { PCG_CALL(); clip_current(c, false); PCG(CGContextBeginPath)(c); }
+PCG_EXPORT void PCG(CGContextEOClip)(pcg_context_ref c) { PCG_CALL(); clip_current(c, true); PCG(CGContextBeginPath)(c); }
+PCG_EXPORT void PCG(CGContextClipToRects)(pcg_context_ref c, const pcg_rect *rects, size_t n) {
+    PCG_CALL();
+    if (!rects || !n) return;
+    if (n == 1) { PCG(CGContextClipToRect)(c, rects[0]); return; }
+    pcg_path_ref keep = c->path; c->path = NULL;
+    for (size_t i = 0; i < n; i++) PCG(CGContextAddRect)(c, rects[i]);
+    clip_current(c, false);
+    pcg_obj_release(c->path); c->path = keep;
+}
+PCG_EXPORT pcg_rect PCG(CGContextGetClipBoundingBox)(pcg_context_ref c) {
+    PCG_CALL();
+    struct gstate *g = c->gs;
+    pcg_rect d = g->clip;
+    if (g->mask) { /* integral bounds of the covered pixels */
+        long x0 = (long)c->w, y0 = (long)c->h, x1 = -1, y1 = -1;
+        for (long y = 0; y < (long)c->h; y++) for (long x = 0; x < (long)c->w; x++)
+            if (g->mask->m[(size_t)y * c->w + x] && cover8(g->clip, x, y)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 < 0) return (pcg_rect){{0, 0}, {0, 0}};
+        pcg_rect px = {{(pcg_float)x0, (pcg_float)y0}, {(pcg_float)(x1 - x0 + 1), (pcg_float)(y1 - y0 + 1)}};
+        d = PCG(CGRectIntersection)(d, px);
+    }
+    return PCG(CGRectApplyAffineTransform)(d, PCG(CGAffineTransformInvert)(g->ctm));
+}
+PCG_EXPORT bool PCG(CGContextIsPathEmpty)(pcg_context_ref c) { PCG_CALL(); return !c->path || c->path->n == 0; }
+PCG_EXPORT pcg_point PCG(CGContextGetPathCurrentPoint)(pcg_context_ref c) {
+    PCG_CALL();
+    if (!c->path || !c->path->hascur) return (pcg_point){0, 0};
+    return PCG(CGPointApplyAffineTransform)(PCG(CGPathGetCurrentPoint)(c->path), PCG(CGAffineTransformInvert)(c->gs->ctm));
+}
+PCG_EXPORT pcg_rect PCG(CGContextGetPathBoundingBox)(pcg_context_ref c) {
+    PCG_CALL();
+    if (!c->path || !c->path->n) return PCG(CGRectNull);
+    return PCG(CGRectApplyAffineTransform)(PCG(CGPathGetBoundingBox)(c->path), PCG(CGAffineTransformInvert)(c->gs->ctm));
+}
+PCG_EXPORT pcg_path_ref PCG(CGContextCopyPath)(pcg_context_ref c) {
+    PCG_CALL();
+    pcg_path_ref p = PCG(CGPathCreateMutable)();
+    pcg_affine inv = PCG(CGAffineTransformInvert)(c->gs->ctm);
+    if (c->path && p) PCG(CGPathAddPath)(p, &inv, c->path);
+    return p;
+}
+PCG_EXPORT void PCG(CGContextDrawPath)(pcg_context_ref c, int mode) {
+    PCG_CALL();
+    if (mode == 0 || mode == 1 || mode == 3 || mode == 4) fill_path(c, mode == 1 || mode == 4);
+    if (mode == 2 || mode == 3 || mode == 4) stroke_current(c);
+    PCG(CGContextBeginPath)(c);
+}
+PCG_EXPORT void PCG(CGContextFillRects)(pcg_context_ref c, const pcg_rect *rects, size_t n) {
+    PCG_CALL(); for (size_t i = 0; rects && i < n; i++) PCG(CGContextFillRect)(c, rects[i]);
+}
+PCG_EXPORT void PCG(CGContextStrokeRectWithWidth)(pcg_context_ref c, pcg_rect r, pcg_float w) {
+    PCG_CALL(); pcg_float keep = c->gs->lw; c->gs->lw = w; PCG(CGContextStrokeRect)(c, r); c->gs->lw = keep;
+}
+PCG_EXPORT void PCG(CGContextSetStrokeColorWithColor)(pcg_context_ref c, pcg_color_ref col) {
+    PCG_CALL();
+    struct pcg_color *k = (struct pcg_color *)col;
+    if (!k) return;
+    pcg_float *f = c->gs->stroke;
+    if (k->cs->model == PCG_CS_GRAY) { f[0] = f[1] = f[2] = clamp01(k->comp[0]); f[3] = clamp01(k->comp[1]); c->gs->sisgray = true; c->gs->sgray = f[0]; }
+    else { f[0] = clamp01(k->comp[0]); f[1] = clamp01(k->comp[1]); f[2] = clamp01(k->comp[2]); f[3] = clamp01(k->comp[3]); c->gs->sisgray = false; }
+}
+
 /* ---- images ---- */
 #include "pcg_image.h"
 PCG_EXPORT pcg_colorspace_ref PCG(CGBitmapContextGetColorSpace)(pcg_context_ref c) { PCG_CALL(); return c->cs; }
@@ -642,7 +771,7 @@ PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_im
     for (long y = y0; y < y1; y++) {
         uint8_t *row = (uint8_t *)c->data + (size_t)y * c->bpr;
         for (long x = x0; x < x1; x++) {
-            unsigned cc = cover8(g->clip, x, y), cov = 255;
+            unsigned cc = clipcov(c, x, y), cov = 255;
             if (!cc) continue;
             pcg_point s = PCG(CGPointApplyAffineTransform)((pcg_point){x + 0.5, y + 0.5}, inv);
             if (aligned) { /* the position is stepped in 16.16 fixed point, truncated (measured: a tie at 2.5x falls below) */

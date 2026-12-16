@@ -65,6 +65,18 @@ PCG_EXPORT void PCG(CGContextSetRGBStrokeColor)(pcg_context_ref c, pcg_float r, 
 PCG_EXPORT void PCG(CGContextSetGrayStrokeColor)(pcg_context_ref c, pcg_float g, pcg_float a);
 PCG_EXPORT void PCG(CGContextStrokeRect)(pcg_context_ref c, pcg_rect r);
 PCG_EXPORT void PCG(CGContextStrokeEllipseInRect)(pcg_context_ref c, pcg_rect r);
+PCG_EXPORT void PCG(CGContextClip)(pcg_context_ref c);
+PCG_EXPORT void PCG(CGContextEOClip)(pcg_context_ref c);
+PCG_EXPORT void PCG(CGContextClipToRects)(pcg_context_ref c, const pcg_rect *rects, size_t n);
+PCG_EXPORT pcg_rect PCG(CGContextGetClipBoundingBox)(pcg_context_ref c);
+PCG_EXPORT bool PCG(CGContextIsPathEmpty)(pcg_context_ref c);
+PCG_EXPORT pcg_point PCG(CGContextGetPathCurrentPoint)(pcg_context_ref c);
+PCG_EXPORT pcg_rect PCG(CGContextGetPathBoundingBox)(pcg_context_ref c);
+PCG_EXPORT pcg_path_ref PCG(CGContextCopyPath)(pcg_context_ref c);
+PCG_EXPORT void PCG(CGContextDrawPath)(pcg_context_ref c, int mode);
+PCG_EXPORT void PCG(CGContextFillRects)(pcg_context_ref c, const pcg_rect *rects, size_t n);
+PCG_EXPORT void PCG(CGContextStrokeRectWithWidth)(pcg_context_ref c, pcg_rect r, pcg_float w);
+PCG_EXPORT void PCG(CGContextSetStrokeColorWithColor)(pcg_context_ref c, pcg_color_ref col);
 PCG_EXPORT pcg_colorspace_ref PCG(CGBitmapContextGetColorSpace)(pcg_context_ref c);
 PCG_EXPORT pcg_bitmap_info PCG(CGBitmapContextGetBitmapInfo)(pcg_context_ref c);
 PCG_EXPORT unsigned PCG(CGBitmapContextGetAlphaInfo)(pcg_context_ref c);

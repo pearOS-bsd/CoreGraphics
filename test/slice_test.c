@@ -904,6 +904,114 @@ static void dashes(void) {
     CGContextRelease(c);
 }
 
+
+static void tri(CGContextRef c, double x0, double y0, double x1, double y1, double x2, double y2) {
+    CGContextMoveToPoint(c, x0, y0); CGContextAddLineToPoint(c, x1, y1); CGContextAddLineToPoint(c, x2, y2); CGContextClosePath(c);
+}
+static void clips(void) {
+    char tag[96];
+    const CGBitmapInfo bi = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    /* path clips, then a fill of the whole context; variants: 0 integer rect, 1 fractional rect, 2 triangle, 3 ellipse,
+       4 even-odd nested rects, 5 nonzero nested rects, 6 two triangles, 7 empty path, 8 rotated rect, 9 scaled ctm rect */
+    for (int v = 0; v < 10; v++) for (int mode = 0; mode < 2; mode++) {
+        CGContextRef c = mk(12, 10, mode == 2, bi);
+        CGContextSetRGBFillColor(c, 1, 1, 1, 1); CGContextFillRect(c, CGRectMake(0, 0, 12, 10));
+        if (v == 0) CGContextAddRect(c, CGRectMake(2, 3, 6, 4));
+        if (v == 1) CGContextAddRect(c, CGRectMake(2.5, 3.25, 5.5, 3.5));
+        if (v == 2) tri(c, 1, 1, 11, 2, 5, 9);
+        if (v == 3) CGContextAddEllipseInRect(c, CGRectMake(1, 1, 10, 8));
+        if (v == 4 || v == 5) { CGContextAddRect(c, CGRectMake(1, 1, 10, 8)); CGContextAddRect(c, CGRectMake(3, 3, 6, 4)); }
+        if (v == 6) { tri(c, 1, 1, 9, 1, 1, 9); tri(c, 11, 9, 3, 9, 11, 1); }
+        if (v == 8) { CGContextRotateCTM(c, 0.3); CGContextAddRect(c, CGRectMake(3, 0, 6, 5)); }
+        if (v == 9) { CGContextScaleCTM(c, 2, 1.5); CGContextAddRect(c, CGRectMake(1, 1, 3.25, 4)); }
+        if (v == 4) CGContextEOClip(c); else CGContextClip(c);
+        CGContextSetRGBFillColor(c, 0, 0, 1, mode ? 0.5 : 1);
+        CGContextConcatCTM(c, CGAffineTransformInvert(CGContextGetCTM(c))); /* back to base */
+        CGContextFillRect(c, CGRectMake(0, 0, 12, 10));
+        sprintf(tag, "clip.v%d.m%d", v, mode); dump(tag, c);
+        CGRect bb = CGContextGetClipBoundingBox(c); sprintf(tag, "clip.v%d.m%d.bbox", v, mode); pr(tag, bb);
+        sprintf(tag, "clip.v%d.m%d.pathempty", v, mode); pb(tag, CGContextIsPathEmpty(c));
+        CGContextRelease(c);
+    }
+    /* gray destination, nested clips, save/restore */
+    {
+        CGContextRef c = mk(12, 10, 1, 0);
+        CGContextSetGrayFillColor(c, 1, 1); CGContextFillRect(c, CGRectMake(0, 0, 12, 10));
+        CGContextSaveGState(c);
+        CGContextAddEllipseInRect(c, CGRectMake(1, 1, 10, 8)); CGContextClip(c);
+        CGContextSaveGState(c);
+        tri(c, 0, 0, 12, 0, 0, 10); CGContextClip(c);
+        CGContextSetGrayFillColor(c, 0.25, 1); CGContextFillRect(c, CGRectMake(0, 0, 12, 10));
+        dump("clipgray.nested", c);
+        CGContextRestoreGState(c);
+        CGContextSetGrayFillColor(c, 0.5, 0.5); CGContextFillRect(c, CGRectMake(0, 0, 12, 10));
+        dump("clipgray.one", c);
+        CGContextRestoreGState(c);
+        pr("clipgray.bbox", CGContextGetClipBoundingBox(c));
+        CGContextSetGrayFillColor(c, 0, 1); CGContextFillRect(c, CGRectMake(0, 0, 1, 1));
+        dump("clipgray.after", c);
+        CGContextRelease(c);
+    }
+    /* clip to rects, bounding box, rect clip then path clip */
+    {
+        CGContextRef c = mk(12, 10, 0, bi);
+        CGRect rs[] = {CGRectMake(1, 1, 4, 3), CGRectMake(3, 2, 6, 5), CGRectMake(10.5, 8.5, 3, 3)};
+        pr("cliprects.bbox0", CGContextGetClipBoundingBox(c));
+        CGContextClipToRects(c, rs, 3);
+        pr("cliprects.bbox", CGContextGetClipBoundingBox(c));
+        CGContextSetRGBFillColor(c, 1, 0, 0, 1); CGContextFillRect(c, CGRectMake(0, 0, 12, 10));
+        dump("cliprects", c);
+        CGContextRelease(c);
+        c = mk(12, 10, 0, bi);
+        CGContextClipToRect(c, CGRectMake(2.5, 2.5, 7, 5));
+        pr("cliprect.bbox", CGContextGetClipBoundingBox(c));
+        CGContextTranslateCTM(c, 3, 2);
+        pr("cliprect.bbox.t", CGContextGetClipBoundingBox(c));
+        CGContextClipToRect(c, CGRectMake(100, 100, 1, 1));
+        pr("cliprect.bbox.empty", CGContextGetClipBoundingBox(c));
+        CGContextRelease(c);
+    }
+    /* path state queries */
+    {
+        CGContextRef c = mk(12, 10, 0, bi);
+        pb("pathq.empty0", CGContextIsPathEmpty(c)); pp("pathq.cur0", CGContextGetPathCurrentPoint(c)); pr("pathq.bb0", CGContextGetPathBoundingBox(c));
+        CGContextMoveToPoint(c, 1, 2);
+        pb("pathq.empty1", CGContextIsPathEmpty(c)); pp("pathq.cur1", CGContextGetPathCurrentPoint(c)); pr("pathq.bb1", CGContextGetPathBoundingBox(c));
+        CGContextAddLineToPoint(c, 5, 3.5); CGContextAddCurveToPoint(c, 6, 8, 2, 8, 1, 6);
+        pb("pathq.empty2", CGContextIsPathEmpty(c)); pp("pathq.cur2", CGContextGetPathCurrentPoint(c)); pr("pathq.bb2", CGContextGetPathBoundingBox(c));
+        CGPathRef cp = CGContextCopyPath(c); pr("pathq.copy.bb", CGPathGetBoundingBox(cp)); pp("pathq.copy.cur", CGPathGetCurrentPoint(cp)); CGPathRelease(cp);
+        CGContextScaleCTM(c, 2, 0.5); CGContextTranslateCTM(c, 1, 1);
+        pp("pathq.cur.scaled", CGContextGetPathCurrentPoint(c)); pr("pathq.bb.scaled", CGContextGetPathBoundingBox(c));
+        CGContextAddLineToPoint(c, 4, 4);
+        pp("pathq.cur.scaled2", CGContextGetPathCurrentPoint(c)); pr("pathq.bb.scaled2", CGContextGetPathBoundingBox(c));
+        cp = CGContextCopyPath(c); pr("pathq.copy2.bb", CGPathGetBoundingBox(cp)); CGPathRelease(cp);
+        CGContextBeginPath(c);
+        cp = CGContextCopyPath(c); pb("pathq.copy.empty", CGPathIsEmpty(cp)); CGPathRelease(cp);
+        CGContextRelease(c);
+    }
+    /* DrawPath modes, FillRects, StrokeRectWithWidth, SetStrokeColorWithColor */
+    for (int mode = 0; mode < 5; mode++) {
+        CGContextRef c = mk(12, 10, 0, bi);
+        CGContextSetRGBFillColor(c, 0, 0, 1, 1); CGContextSetRGBStrokeColor(c, 1, 0, 0, 0.5); CGContextSetLineWidth(c, 2);
+        CGContextAddRect(c, CGRectMake(2.5, 2.5, 3, 3)); CGContextAddRect(c, CGRectMake(3.5, 3.5, 1, 1)); CGContextAddEllipseInRect(c, CGRectMake(5, 4, 6, 5));
+        CGContextDrawPath(c, mode);
+        sprintf(tag, "drawpath.m%d", mode); dump(tag, c); pb("drawpath.empty", CGContextIsPathEmpty(c));
+        CGContextRelease(c);
+    }
+    {
+        CGContextRef c = mk(12, 10, 0, bi);
+        CGRect rs[] = {CGRectMake(0, 0, 3, 3), CGRectMake(2, 2, 3, 3), CGRectMake(8.5, 6.5, 2, 2)};
+        CGContextSetRGBFillColor(c, 0, 1, 0, 0.5); CGContextFillRects(c, rs, 3); dump("fillrects", c);
+        CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+        CGFloat comp[] = {0, 0.5, 1, 1}; CGColorRef col = CGColorCreate(rgb, comp);
+        CGContextSetStrokeColorWithColor(c, col); CGContextSetLineWidth(c, 3);
+        CGContextStrokeRectWithWidth(c, CGRectMake(5.5, 1.5, 4, 3), 1); dump("strokerectw", c);
+        CGContextStrokeRect(c, CGRectMake(1.5, 5.5, 4, 3)); dump("strokerect.after", c);
+        CGColorRelease(col); CGColorSpaceRelease(rgb);
+        CGContextRelease(c);
+    }
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -914,6 +1022,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "colors")) colors();
     if (all || !strcmp(which, "images")) images();
     if (all || !strcmp(which, "dashes")) dashes();
+    if (all || !strcmp(which, "clips")) clips();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
     fprintf(stderr, "OVERRIDE %s calls=%lu\n", calls ? "ours-loaded" : "apple-only", calls ? *calls : 0UL);
