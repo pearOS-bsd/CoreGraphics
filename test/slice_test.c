@@ -1097,6 +1097,21 @@ static void ditherprobe(void) {
     CGColorSpaceRelease(rgb);
 }
 
+static void ditherprobe2(void) {
+    const CGBitmapInfo bi = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    for (int j = 0; j < 256; j++) {
+        double f = (j + 0.5) / 256;
+        CGFloat comp[] = {(100 + f) / 255, (100 + f) / 255, (100 + f) / 255, 1, (100 + f) / 255, (100 + f) / 255, (100 + f) / 255, 1};
+        CGGradientRef g = CGGradientCreateWithColorComponents(rgb, comp, NULL, 2);
+        CGContextRef c = mk(16, 16, 0, bi);
+        CGContextDrawLinearGradient(c, g, CGPointMake(0, 0), CGPointMake(16, 0), 3);
+        char tag[64]; sprintf(tag, "dq.j%d", j); dump(tag, c);
+        CGGradientRelease(g); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(rgb);
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1111,6 +1126,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "gradients")) gradients();
     if (all || !strcmp(which, "gradprobe")) gradprobe();
     if (all || !strcmp(which, "ditherprobe")) ditherprobe();
+    if (all || !strcmp(which, "ditherprobe2")) ditherprobe2();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
     fprintf(stderr, "OVERRIDE %s calls=%lu\n", calls ? "ours-loaded" : "apple-only", calls ? *calls : 0UL);
