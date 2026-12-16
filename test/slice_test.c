@@ -1133,6 +1133,30 @@ static void gradprobe3(void) {
     CGColorSpaceRelease(rgb);
 }
 
+/* full-range ramps of different widths / geometry, to find what Apple quantises (per-column value is read back with the dither matrix) */
+static void gradprobe4(void) {
+    const CGBitmapInfo bi = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGFloat bw[] = {0, 0, 0, 1, 1, 1, 1, 1}, mid[] = {0.4, 0.4, 0.4, 1, 0.6, 0.6, 0.6, 1};
+    struct { const char *n; int w; double sx, ex, scale; const CGFloat *c; int vert; } P[] = {
+        {"w32", 32, 0, 32, 1, bw, 0}, {"w48", 48, 0, 48, 1, bw, 0}, {"w96", 96, 0, 96, 1, bw, 0}, {"w128", 128, 0, 128, 1, bw, 0},
+        {"w192", 192, 0, 192, 1, bw, 0}, {"w384", 384, 0, 384, 1, bw, 0}, {"w512", 512, 0, 512, 1, bw, 0},
+        {"w64h", 64, 0, 128, 1, bw, 0}, {"w64o", 64, 10, 74, 1, bw, 0}, {"w64s", 64, 0, 32, 2, bw, 0}, {"w64v", 64, 0, 64, 1, bw, 1},
+        {"m64", 64, 0, 64, 1, mid, 0}, {"m256", 256, 0, 256, 1, mid, 0}, {"w64r", 64, 64, 0, 1, bw, 0},
+    };
+    for (size_t i = 0; i < sizeof P / sizeof *P; i++) {
+        CGGradientRef g = CGGradientCreateWithColorComponents(rgb, P[i].c, NULL, 2);
+        int w = P[i].vert ? 16 : P[i].w, h = P[i].vert ? P[i].w : 16;
+        CGContextRef c = mk(w, h, 0, bi);
+        CGContextScaleCTM(c, P[i].scale, P[i].scale);
+        if (P[i].vert) CGContextDrawLinearGradient(c, g, CGPointMake(0, P[i].sx), CGPointMake(0, P[i].ex), 3);
+        else CGContextDrawLinearGradient(c, g, CGPointMake(P[i].sx, 0), CGPointMake(P[i].ex, 0), 3);
+        char tag[64]; sprintf(tag, "g4.%s", P[i].n); dump(tag, c);
+        CGGradientRelease(g); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(rgb);
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1149,6 +1173,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "ditherprobe")) ditherprobe();
     if (all || !strcmp(which, "ditherprobe2")) ditherprobe2();
     if (all || !strcmp(which, "gradprobe3")) gradprobe3();
+    if (all || !strcmp(which, "gradprobe4")) gradprobe4();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
     fprintf(stderr, "OVERRIDE %s calls=%lu\n", calls ? "ours-loaded" : "apple-only", calls ? *calls : 0UL);
