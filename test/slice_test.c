@@ -1157,6 +1157,30 @@ static void gradprobe4(void) {
     CGColorSpaceRelease(rgb);
 }
 
+/* cell count of the lookup table versus gradient length: long ramps seen through a 64 px window, fractional lengths */
+static void gradprobe5(void) {
+    const CGBitmapInfo bi = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGFloat bw[] = {0, 0, 0, 1, 1, 1, 1, 1};
+    static const double L[] = {100, 200, 300, 400, 500, 512, 600, 700, 800, 900, 1000, 1024, 1100, 1200, 1500, 2000, 4000, 100.5, 64.5, 63.5, 63, 20, 10, 5, 3};
+    for (size_t i = 0; i < sizeof L / sizeof *L; i++) {
+        CGGradientRef g = CGGradientCreateWithColorComponents(rgb, bw, NULL, 2);
+        CGContextRef c = mk(64, 16, 0, bi);
+        CGContextDrawLinearGradient(c, g, CGPointMake(0, 0), CGPointMake(L[i], 0), 3);
+        char tag[64]; sprintf(tag, "g5.L%g", L[i]); dump(tag, c);
+        CGGradientRelease(g); CGContextRelease(c);
+    }
+    /* three stops, alpha, and gray */
+    {
+        CGFloat comp[] = {1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1}, loc[] = {0, 0.3, 1};
+        CGGradientRef g = CGGradientCreateWithColorComponents(rgb, comp, loc, 3);
+        CGContextRef c = mk(256, 16, 0, bi);
+        CGContextDrawLinearGradient(c, g, CGPointMake(0, 0), CGPointMake(256, 0), 3);
+        dump("g5.stops3", c); CGGradientRelease(g); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(rgb);
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1174,6 +1198,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "ditherprobe2")) ditherprobe2();
     if (all || !strcmp(which, "gradprobe3")) gradprobe3();
     if (all || !strcmp(which, "gradprobe4")) gradprobe4();
+    if (all || !strcmp(which, "gradprobe5")) gradprobe5();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
     fprintf(stderr, "OVERRIDE %s calls=%lu\n", calls ? "ours-loaded" : "apple-only", calls ? *calls : 0UL);
