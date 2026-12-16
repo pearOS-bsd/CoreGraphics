@@ -24,11 +24,19 @@ jobs:
           ./build/test_apple all > apple.txt 2> apple.err; cat apple.err
           grep -q "OVERRIDE apple-only" apple.err
           wc -l apple.txt
+      - name: Run Apple's events section (own step: a crash must not lose the rest)
+        continue-on-error: true
+        run: |
+          ./build/test_apple events >> apple.txt 2>> apple.err || echo "apple events section failed: $?"
+          wc -l apple.txt
       - name: Run ours (static)
         id: ours
         continue-on-error: true
         run: |
           ./build/test_ours all > ours.txt 2> ours.err; cat ours.err; wc -l ours.txt
+      - name: Run ours events section (static)
+        continue-on-error: true
+        run: ./build/test_ours events >> ours.txt 2>> ours.err || echo "ours events section failed: $?"
       - name: Run ours interposed over Apple's CoreGraphics
         id: interposed
         continue-on-error: true
@@ -36,6 +44,9 @@ jobs:
           DYLD_INSERT_LIBRARIES=$PWD/build/libpearCG_interpose.dylib ./build/test_apple all > interposed.txt 2> interposed.err; cat interposed.err
           grep -q "OVERRIDE ours-loaded" interposed.err
           wc -l interposed.txt
+      - name: Run interposed events section
+        continue-on-error: true
+        run: DYLD_INSERT_LIBRARIES=$PWD/build/libpearCG_interpose.dylib ./build/test_apple events >> interposed.txt 2>> interposed.err || echo "interposed events section failed: $?"
       - name: Where does ours crash (only on failure)
         if: steps.ours.outcome == 'failure' || steps.interposed.outcome == 'failure'
         continue-on-error: true
@@ -54,4 +65,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: make build/test_ours && ./build/test_ours all > ours.txt && wc -l ours.txt
+      - run: make build/test_ours && ./build/test_ours all > ours.txt && ./build/test_ours events >> ours.txt && wc -l ours.txt

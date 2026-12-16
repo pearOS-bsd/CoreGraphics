@@ -1395,6 +1395,111 @@ static void ctx2(void) {
         CGContextRelease(c); }
 }
 
+
+/* CGEvent / CGEventSource: the data model; every integer and double field of fresh events, setters, copies, unicode, errors */
+static void evdump(const char *tag, CGEventRef e) {
+    char t[96];
+    if (!e) { sprintf(t, "%s.null", tag); pb(t, 1); return; }
+    sprintf(t, "%s.type", tag); pb(t, (int)CGEventGetType(e));
+    sprintf(t, "%s.flags", tag); printf("%s %llx\n", t, (unsigned long long)CGEventGetFlags(e));
+    sprintf(t, "%s.loc", tag); pp(t, CGEventGetLocation(e));
+    sprintf(t, "%s.ts", tag); pb(t, CGEventGetTimestamp(e) != 0);
+    for (unsigned f = 0; f < 200; f++) {
+        long long iv = CGEventGetIntegerValueField(e, f); double dv = CGEventGetDoubleValueField(e, f);
+        if (iv) { sprintf(t, "%s.i%u", tag, f); printf("%s %lld\n", t, iv); }
+        if (dv != 0) { sprintf(t, "%s.d%u", tag, f); pd(t, dv); }
+    }
+    UniChar u[32]; UniCharCount n = 99; memset(u, 0, sizeof u);
+    CGEventKeyboardGetUnicodeString(e, 32, &n, u);
+    sprintf(t, "%s.ulen", tag); pb(t, (int)n);
+    for (UniCharCount k = 0; k < n && k < 32; k++) { sprintf(t, "%s.u%d", tag, (int)k); pb(t, u[k]); }
+}
+static void events(void) {
+    char t[96];
+    int states[] = {-1, 0, 1, 2, -2};
+    for (int i = 0; i < 5; i++) {
+        CGEventSourceRef s = CGEventSourceCreate(states[i]);
+        sprintf(t, "ev.src%d.null", i); pb(t, s == NULL);
+        if (!s) continue;
+        sprintf(t, "ev.src%d.state", i); pb(t, CGEventSourceGetSourceStateID(s));
+        sprintf(t, "ev.src%d.kbtype", i); pb(t, (int)CGEventSourceGetKeyboardType(s));
+        sprintf(t, "ev.src%d.ppl", i); pd(t, CGEventSourceGetPixelsPerLine(s));
+        sprintf(t, "ev.src%d.userdata", i); pb(t, (int)CGEventSourceGetUserData(s));
+        sprintf(t, "ev.src%d.supint", i); pd(t, CGEventSourceGetLocalEventsSuppressionInterval(s));
+        for (unsigned st = 0; st < 3; st++) { sprintf(t, "ev.src%d.filter%u", i, st); pb(t, (int)CGEventSourceGetLocalEventsFilterDuringSuppressionState(s, st)); }
+        CGEventSourceSetKeyboardType(s, 40); sprintf(t, "ev.src%d.kbtype2", i); pb(t, (int)CGEventSourceGetKeyboardType(s));
+        CGEventSourceSetPixelsPerLine(s, 7.5); sprintf(t, "ev.src%d.ppl2", i); pd(t, CGEventSourceGetPixelsPerLine(s));
+        CGEventSourceSetUserData(s, 123456789012LL); sprintf(t, "ev.src%d.userdata2", i); printf("%s %lld\n", t, (long long)CGEventSourceGetUserData(s));
+        CGEventSourceSetLocalEventsSuppressionInterval(s, 0.5); sprintf(t, "ev.src%d.supint2", i); pd(t, CGEventSourceGetLocalEventsSuppressionInterval(s));
+        CGEventSourceSetLocalEventsFilterDuringSuppressionState(s, 7, 1);
+        for (unsigned st = 0; st < 4; st++) { sprintf(t, "ev.src%d.filter2_%u", i, st); pb(t, (int)CGEventSourceGetLocalEventsFilterDuringSuppressionState(s, st)); }
+        CGEventRef e = CGEventCreate(s); sprintf(t, "ev.src%d.evnull", i); evdump(t, e);
+        CGEventRef k = CGEventCreateKeyboardEvent(s, 36, true); sprintf(t, "ev.src%d.key", i); evdump(t, k);
+        CGEventSourceRef s2 = e ? CGEventCreateSourceFromEvent(e) : NULL;
+        sprintf(t, "ev.src%d.fromev.null", i); pb(t, s2 == NULL);
+        if (s2) { sprintf(t, "ev.src%d.fromev.state", i); pb(t, CGEventSourceGetSourceStateID(s2)); sprintf(t, "ev.src%d.fromev.kb", i); pb(t, (int)CGEventSourceGetKeyboardType(s2)); sprintf(t, "ev.src%d.fromev.ud", i); printf("%s %lld\n", t, (long long)CGEventSourceGetUserData(s2)); CGEventSourceRef rr = s2; (void)rr; }
+        for (unsigned st = 0; st < 3; st++) { sprintf(t, "ev.src%d.flagsstate%u", i, st); printf("%s %llx\n", t, (unsigned long long)CGEventSourceFlagsState(st)); }
+    }
+    CGEventRef n = CGEventCreate(NULL); evdump("ev.create", n);
+    CGPoint p = {10.5, 20.25};
+    int mt[] = {1, 2, 3, 4, 5, 6, 7, 25, 26, 27, 0, 10, 22, 8, 9, 13, 14, 15, 16, 20, 21, 23, 24, 29, 30};
+    for (size_t i = 0; i < sizeof mt / sizeof *mt; i++)
+        for (int b = 0; b < 3; b += (mt[i] == 25 || mt[i] == 26 || mt[i] == 27 || mt[i] == 1) ? 1 : 3) {
+            CGEventRef m = CGEventCreateMouseEvent(NULL, mt[i], p, b);
+            sprintf(t, "ev.mouse%d_%d", mt[i], b); evdump(t, m);
+        }
+    CGEventRef kb;
+    unsigned short keys[] = {0, 36, 53, 126, 255, 65535};
+    for (int d = 0; d < 2; d++) for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
+        kb = CGEventCreateKeyboardEvent(NULL, keys[i], d); sprintf(t, "ev.kb%d_%d", d, keys[i]); evdump(t, kb);
+    }
+    int units[] = {0, 1, 2};
+    for (int u = 0; u < 3; u++) for (int c = 0; c < 5; c++) {
+        CGEventRef sc = CGEventCreateScrollWheelEvent2(NULL, units[u], c, 3, -5, 7);
+        sprintf(t, "ev.scroll%d_%d", u, c); evdump(t, sc);
+    }
+    { CGEventSourceRef s = CGEventSourceCreate(1); CGEventSourceSetPixelsPerLine(s, 4);
+      CGEventRef sc = CGEventCreateScrollWheelEvent2(s, 1, 2, 3, -5, 0); evdump("ev.scroll.ppl4", sc); }
+    /* setters */
+    CGEventRef e = CGEventCreate(NULL);
+    CGEventSetType(e, 5); CGEventSetFlags(e, 0x120000); CGEventSetLocation(e, p); CGEventSetTimestamp(e, 123456789ull);
+    CGEventSetIntegerValueField(e, 4, 17); CGEventSetIntegerValueField(e, 5, -3); CGEventSetDoubleValueField(e, 2, 0.75);
+    CGEventSetDoubleValueField(e, 1, 2.9); CGEventSetDoubleValueField(e, 4, -2.5); CGEventSetIntegerValueField(e, 1, 3);
+    CGEventSetIntegerValueField(e, 9, 36); CGEventSetIntegerValueField(e, 3, 2); CGEventSetDoubleValueField(e, 11, 1.5); CGEventSetDoubleValueField(e, 93, 2.5);
+    CGEventSetIntegerValueField(e, 101, 42); CGEventSetIntegerValueField(e, 55, 0x1234567812345678LL); CGEventSetDoubleValueField(e, 150, 1e10);
+    CGEventSetIntegerValueField(e, 300, 5); CGEventSetIntegerValueField(e, 91, 77); CGEventSetIntegerValueField(e, 40, 0x7fffffffffLL);
+    evdump("ev.set", e); { char u[8]; (void)u; }
+    printf("ev.set.ts %llu\n", (unsigned long long)CGEventGetTimestamp(e));
+    printf("ev.set.f300 %lld\n", (long long)CGEventGetIntegerValueField(e, 300));
+    UniChar uc[25]; for (int k = 0; k < 25; k++) uc[k] = (UniChar)(0x41 + k);
+    CGEventKeyboardSetUnicodeString(e, 25, uc); evdump("ev.setuni25", e);
+    CGEventKeyboardSetUnicodeString(e, 3, uc); evdump("ev.setuni3", e);
+    UniChar small[2] = {1, 2}; UniCharCount na = 0; CGEventKeyboardGetUnicodeString(e, 2, &na, small);
+    pb("ev.uni.smallactual", (int)na); pb("ev.uni.small0", small[0]); pb("ev.uni.small1", small[1]);
+    CGEventKeyboardSetUnicodeString(e, 0, uc); evdump("ev.setuni0", e);
+    CGEventRef cp = CGEventCreateCopy(e); evdump("ev.copy", cp);
+    CGEventSetIntegerValueField(cp, 4, 99); pb("ev.copy.indep", (int)CGEventGetIntegerValueField(e, 4));
+    pb("ev.copy.null", CGEventCreateCopy(NULL) == NULL);
+    pb("ev.null.type", (int)CGEventGetType(NULL)); pb("ev.null.flags", (int)CGEventGetFlags(NULL)); pb("ev.null.int", (int)CGEventGetIntegerValueField(NULL, 1));
+    pb("ev.typeid.src", th_have_cf() ? th_typeid(CGEventCreate(NULL)) != 0 : 1);
+    pb("ev.typeid.same", th_have_cf() ? th_typeid(CGEventCreate(NULL)) == CGEventGetTypeID() : 1);
+    pb("ev.srctypeid.same", th_have_cf() ? th_typeid(CGEventSourceCreate(0)) == CGEventSourceGetTypeID() : 1);
+    { CGEventSourceRef s = CGEventSourceCreate(0); CGEventSourceSetKeyboardType(s, 91); CGEventRef x = CGEventCreate(s);
+      CGEventRef y = CGEventCreateKeyboardEvent(s, 1, true); evdump("ev.kbsrc", y);
+      CGEventSourceRef s3 = CGEventCreateSourceFromEvent(x); pb("ev.fromev.kb", (int)CGEventSourceGetKeyboardType(s3)); pb("ev.fromev.state", CGEventSourceGetSourceStateID(s3)); }
+    { CGEventRef x = CGEventCreateKeyboardEvent(NULL, 5, true); pb("ev.nosrc.fromev.null", CGEventCreateSourceFromEvent(x) == NULL);
+      CGEventSourceRef s = CGEventSourceCreate(-1); CGEventSetSource(x, s); CGEventSourceRef s4 = CGEventCreateSourceFromEvent(x); pb("ev.setsource.state", s4 ? CGEventSourceGetSourceStateID(s4) : 99); }
+#ifdef PCG_APPLE_TEST
+    /* the serialised form (Apple only until ours writes it) */
+    { CGEventRef x = CGEventCreateKeyboardEvent(NULL, 36, true); CGEventSetFlags(x, 0x100); CGEventSetTimestamp(x, 1000); CGEventSetLocation(x, p);
+      const void *d = CGEventCreateData(NULL, x);
+      pb("ev.data.len", (int)th_datalen(d)); if (d) hex("ev.data", th_databytes(d), (size_t)th_datalen(d));
+      CGEventRef back = CGEventCreateFromData(NULL, d); evdump("ev.data.back", back); }
+    { CGEventRef x = CGEventCreateMouseEvent(NULL, 1, p, 0); const void *d = CGEventCreateData(NULL, x); pb("ev.datam.len", (int)th_datalen(d)); if (d) hex("ev.datam", th_databytes(d), (size_t)th_datalen(d)); }
+    { CGEventRef x = CGEventCreateScrollWheelEvent2(NULL, 1, 2, 3, -5, 0); const void *d = CGEventCreateData(NULL, x); pb("ev.datas.len", (int)th_datalen(d)); if (d) hex("ev.datas", th_databytes(d), (size_t)th_datalen(d)); }
+#endif
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1418,6 +1523,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "paths2")) paths2();
     if (all || !strcmp(which, "ctx2")) ctx2();
     if (all || !strcmp(which, "ditherprobe3")) ditherprobe3();
+    if (!strcmp(which, "events")) events(); /* not in "all": the CI runs it on its own, a crash there must not lose the rest */
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
     fprintf(stderr, "OVERRIDE %s calls=%lu\n", calls ? "ours-loaded" : "apple-only", calls ? *calls : 0UL);

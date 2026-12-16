@@ -17,5 +17,8 @@ enum { kCGImageAlphaNone = 0, kCGImageAlphaPremultipliedLast = 1, kCGImageAlphaP
 enum { kCGBitmapByteOrderDefault = 0, kCGBitmapByteOrder32Little = 0x2000, kCGBitmapByteOrder32Big = 0x4000 };
 typedef pcg_gradient_ref CGGradientRef;
 typedef int CGInterpolationQuality;
+typedef pcg_event_ref CGEventRef; typedef pcg_event_source_ref CGEventSourceRef; typedef int32_t CGEventSourceStateID;
+typedef uint32_t CGEventType; typedef uint32_t CGEventField; typedef uint32_t CGMouseButton; typedef uint16_t CGKeyCode; typedef uint64_t CGEventFlags;
+typedef uint64_t CGEventTimestamp; typedef uint32_t CGScrollEventUnit; typedef uint16_t UniChar; typedef unsigned long UniCharCount; typedef uint32_t CGEventSuppressionState;
 enum { kCGBlendModeNormal = 0, kCGBlendModeCopy = 17 };
 #endif
