@@ -2,9 +2,15 @@
 
 CoreGraphics: contexts, paths, images, colour spaces, PDF.
 
-**Status: first slice done (branch `feature/cg-slice-geometry-bitmap`, not merged): 112 of the 727 public CoreGraphics functions (15 %), compared with Apple's own on a macOS runner.**  It is one piece of a cache of our own for pearOS (see `docs/development/CACHE-LIBRARIES.md` in https://github.com/pearOS-bsd/docs).
+**Status: second round done (branch `feature/cg-slice-geometry-bitmap`, not merged): 172 of the 727 public CoreGraphics functions named (23.7 %), compared with Apple's own on a macOS runner.**  Round 2 added images (CGDataProvider, CGImage, CGBitmapContextCreateImage, CGContextDrawImage with Apple's resampling) and dashes; see "Round 2" below.  It is one piece of a cache of our own for pearOS (see `docs/development/CACHE-LIBRARIES.md` in https://github.com/pearOS-bsd/docs).
 
 Source: our own code, fitted to Apple's measured output; the Onyx2D/Cocotron sources under `upstream/` (MIT) were read, not used yet.
+
+## Round 2 (2026-12-16): images, resampling, dashes
+New: `src/CGImage.c` (CGDataProvider, CGImage), `CGContextDrawImage`, `CGContextSet/GetInterpolationQuality`, `CGContextSetLineDash`, `CGBitmapContextCreateImage` and the bitmap-context getters.  Test sections `images` and `dashes` (probes: creation rules, 8 pixel formats x 12 placements x 5 destination formats, resampling kernels with impulse and step pictures, 2D weights, dashes of 10 patterns x 3 caps x 3 shapes).
+Result of the last run (macos-latest): **8,419 of 9,107 lines identical (92.4 %); 8,592 (94.3 %) within 1e-12 relative**; static and interposed give the same numbers (override verified by the `pcg_calls` counter).  Per area: `CGImageCreate` validity 36 of 36 cases; image drawing 1:1, translucent, fractional offset, clipped, rotated 90 degrees, flipped, same-format NoneSkip copies: all identical; resampling at default/low quality: the kernel probes are identical except downscales at high/medium quality (the 2D impulse weights are identical in 4800 of 4800 values); dashes 654 of 720 pixel rows (all straight lines exact).
+Known differences: colour values that are not 0 or 255 differ by 1 in about 2 of 32 interpolated values; fractional picture edges differ by 1 in some channels; sheared pictures; high/medium quality reductions; dashed closed paths at corners and caps on lines wider than 1 pixel; `CGDataProviderGetInfo` not implemented.  Details and the measured rules: `docs/development/COREGRAPHICS-PARITY.md` in the docs repository.
+Taking Apple's place: still only the interposer on a macOS runner (the Mac VM lock file was present and the host had no free 10 GB when the round started; nothing was installed system-wide).
 
 ## Upstream sources (starting point)
 `upstream/` holds unmodified source of other open projects (see [PROVENANCE.md](PROVENANCE.md): origin, commit, licence), taken so that this repository starts from working code instead of from nothing.  Our own work goes beside it, not inside it.
