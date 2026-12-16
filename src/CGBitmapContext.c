@@ -463,6 +463,7 @@ static void stroke_sub(struct pcg_context *cx, double *acc, int w, int h, int st
 static void stroke_dashed(struct pcg_context *c, double *acc, int w, int h, int st, const pcg_point *v, int n, bool closed, double hw, int cap, int join, double miter, double scale) {
     struct gstate *g = c->gs;
     if (g->ndash == 0) { stroke_sub(c, acc, w, h, st, v, n, closed, hw, cap, join, miter); return; }
+    if (hw * 2 <= 1.0) cap = 0; /* measured: dashes of a line 1 pixel wide or thinner show no cap, whatever the cap style */
     int cnt = g->ndash; double len[16], total = 0;
     for (int i = 0; i < cnt; i++) { len[i] = g->dash[i] * scale; total += len[i]; }
     if (!(total > 0)) { stroke_sub(c, acc, w, h, st, v, n, closed, hw, cap, join, miter); return; }
