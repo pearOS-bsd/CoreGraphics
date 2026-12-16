@@ -1014,6 +1014,43 @@ static void clips(void) {
     }
 }
 
+static void gradients(void) {
+    char tag[96];
+    const CGBitmapInfo bi = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB(), gry = CGColorSpaceCreateDeviceGray();
+    CGFloat bw[] = {0, 0, 0, 1, 1, 1, 1, 1};
+    CGFloat rb[] = {1, 0, 0, 1, 0, 0, 1, 1};
+    CGFloat three[] = {1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1}; CGFloat loc3[] = {0, 0.3, 1};
+    CGFloat tr[] = {1, 0, 0, 1, 0, 0, 1, 0};
+    CGFloat gg[] = {0, 1, 1, 0.25};
+    struct { CGColorSpaceRef cs; const CGFloat *c; const CGFloat *l; size_t n; } gs[] = {
+        {rgb, bw, NULL, 2}, {rgb, rb, NULL, 2}, {rgb, three, loc3, 3}, {rgb, three, NULL, 3}, {rgb, tr, NULL, 2}, {gry, gg, NULL, 2}};
+    struct { double sx, sy, ex, ey; } ln[] = {{0, 2, 16, 2}, {0.5, 0, 15.5, 6}, {16, 2, 0, 2}, {4, 1, 12, 5}, {3.3, 3, 3.3 + 1e-3, 3}};
+    for (int gi = 0; gi < 6; gi++) {
+        CGGradientRef g = CGGradientCreateWithColorComponents(gs[gi].cs, gs[gi].c, gs[gi].l, gs[gi].n);
+        pb("grad.created", g != NULL);
+        for (int li = 0; li < 5; li++) for (int opt = 0; opt < 4; opt += (li == 0 ? 1 : 3)) {
+            if (gi >= 4 && li > 1) continue;
+            CGContextRef c = mk(16, 6, 0, bi);
+            CGContextSetRGBFillColor(c, 1, 1, 1, 1); CGContextFillRect(c, CGRectMake(0, 0, 16, 6));
+            if (gi == 5) { CGContextRelease(c); c = mk(16, 6, 1, 0); }
+            CGContextDrawLinearGradient(c, g, CGPointMake(ln[li].sx, ln[li].sy), CGPointMake(ln[li].ex, ln[li].ey), opt);
+            sprintf(tag, "grad.g%d.l%d.o%d", gi, li, opt); dump(tag, c); CGContextRelease(c);
+        }
+        CGGradientRelease(g);
+    }
+    /* clipped, with ctm, with context alpha */
+    {
+        CGGradientRef g = CGGradientCreateWithColorComponents(rgb, rb, NULL, 2);
+        CGContextRef c = mk(16, 6, 0, bi);
+        CGContextSetAlpha(c, 0.5); CGContextClipToRect(c, CGRectMake(2, 1, 10, 4)); CGContextScaleCTM(c, 0.5, 2);
+        CGContextDrawLinearGradient(c, g, CGPointMake(0, 0), CGPointMake(32, 0), 3);
+        dump("grad.clipctm", c);
+        CGGradientRelease(g); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(rgb); CGColorSpaceRelease(gry);
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1025,6 +1062,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "images")) images();
     if (all || !strcmp(which, "dashes")) dashes();
     if (all || !strcmp(which, "clips")) clips();
+    if (all || !strcmp(which, "gradients")) gradients();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
     fprintf(stderr, "OVERRIDE %s calls=%lu\n", calls ? "ours-loaded" : "apple-only", calls ? *calls : 0UL);

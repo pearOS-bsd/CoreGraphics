@@ -43,6 +43,7 @@ typedef struct pcg_color *pcg_color_ref;
 typedef struct pcg_path *pcg_path_ref;
 typedef struct pcg_image *pcg_image_ref;
 typedef struct pcg_provider *pcg_provider_ref;
+typedef struct pcg_gradient *pcg_gradient_ref;
 typedef void (*pcg_release_data)(void *info, const void *data, size_t size);
 typedef const void *pcg_cf;  /* CFStringRef and other CF types: same ABI, header-free */
 typedef struct { int type; pcg_point *points; } pcg_path_element;

@@ -600,7 +600,7 @@ static void clip_current(struct pcg_context *c, bool evenodd) {
     struct gstate *g = c->gs;
     pcg_rect r;
     if (!c->path || !c->path->n) return; /* measured: an empty path leaves the clip alone */
-    g->box = PCG(CGRectIntersection)(g->box, PCG(CGPathGetPathBoundingBox)(c->path));
+    g->box = PCG(CGRectIntersection)(g->box, PCG(CGPathGetBoundingBox)(c->path));
     if (lone_axis_rect(c->path, &r) && !g->mask) {
         g->clip = PCG(CGRectIntersection)(g->clip, r);
         if (PCG(CGRectIsNull)(g->clip)) g->clip = (pcg_rect){{0, 0}, {0, 0}};
@@ -683,6 +683,44 @@ PCG_EXPORT void PCG(CGContextSetStrokeColorWithColor)(pcg_context_ref c, pcg_col
     pcg_float *f = c->gs->stroke;
     if (k->cs->model == PCG_CS_GRAY) { f[0] = f[1] = f[2] = clamp01(k->comp[0]); f[3] = clamp01(k->comp[1]); c->gs->sisgray = true; c->gs->sgray = f[0]; }
     else { f[0] = clamp01(k->comp[0]); f[1] = clamp01(k->comp[1]); f[2] = clamp01(k->comp[2]); f[3] = clamp01(k->comp[3]); c->gs->sisgray = false; }
+}
+
+/* ---- gradients ---- */
+/* colour of the gradient at t in [0,1]: piecewise linear between stops (float), out = r g b a (premultiplied later) */
+static void grad_color(const struct pcg_gradient *g, double t, double *out) {
+    int nc = g->ncomp + 1; size_t n = g->n, i = 0;
+    while (i + 1 < n && t > g->loc[i + 1]) i++;
+    const pcg_float *a = g->comp + i * (size_t)nc;
+    if (t <= g->loc[0] || n == 1) { for (int k = 0; k < nc; k++) out[k] = g->comp[k]; return; }
+    if (i + 1 >= n) { for (int k = 0; k < nc; k++) out[k] = a[k]; return; }
+    const pcg_float *b = a + nc;
+    double span = g->loc[i + 1] - g->loc[i], u = span > 0 ? (t - g->loc[i]) / span : 1;
+    for (int k = 0; k < nc; k++) out[k] = a[k] + (b[k] - a[k]) * u;
+}
+static void grad_pixel(struct pcg_context *c, const struct pcg_gradient *g, double t, long x, long y) {
+    unsigned cc = clipcov(c, x, y);
+    if (!cc) return;
+    double v[6]; grad_color(g, t, v);
+    struct src s; int nc = g->ncomp;
+    float a = (float)v[nc] * (float)c->gs->alpha;
+    s.A = a; s.blend = c->gs->blend;
+    if (nc == 1) { s.col[0] = s.col[1] = s.col[2] = (float)v[0]; } else { s.col[0] = (float)v[0]; s.col[1] = (float)v[1]; s.col[2] = (float)v[2]; }
+    if (c->model == CS_GRAY && nc != 1) s.col[0] = to_gray((pcg_float[]){v[0], v[1], v[2]});
+    s.fa = rnd32(s.A * 255.0f); s.fr = rnd32((s.col[0] * s.A) * 255.0f); s.fg = rnd32((s.col[1] * s.A) * 255.0f); s.fb = rnd32((s.col[2] * s.A) * 255.0f);
+    blend_px(c, (uint8_t *)c->data + (size_t)y * c->bpr + (size_t)x * c->bpp, &s, cc, clipf(c, x, y));
+}
+PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient_ref g, pcg_point start, pcg_point end, unsigned options) {
+    PCG_CALL();
+    if (!g) return;
+    pcg_affine inv = PCG(CGAffineTransformInvert)(c->gs->ctm);
+    double dx = end.x - start.x, dy = end.y - start.y, len2 = dx * dx + dy * dy;
+    for (long y = 0; y < (long)c->h; y++) for (long x = 0; x < (long)c->w; x++) {
+        pcg_point p = PCG(CGPointApplyAffineTransform)((pcg_point){x + 0.5, y + 0.5}, inv);
+        double t = len2 > 0 ? ((p.x - start.x) * dx + (p.y - start.y) * dy) / len2 : 0;
+        if (t < 0) { if (!(options & 1)) continue; t = 0; }
+        if (t > 1) { if (!(options & 2)) continue; t = 1; }
+        grad_pixel(c, g, t, x, y);
+    }
 }
 
 /* ---- images ---- */

@@ -15,6 +15,7 @@ enum { CGRectMinXEdge = 0, CGRectMinYEdge, CGRectMaxXEdge, CGRectMaxYEdge };
 enum { kCGImageAlphaNone = 0, kCGImageAlphaPremultipliedLast = 1, kCGImageAlphaPremultipliedFirst = 2,
        kCGImageAlphaNoneSkipLast = 5, kCGImageAlphaNoneSkipFirst = 6 };
 enum { kCGBitmapByteOrderDefault = 0, kCGBitmapByteOrder32Little = 0x2000, kCGBitmapByteOrder32Big = 0x4000 };
+typedef pcg_gradient_ref CGGradientRef;
 typedef int CGInterpolationQuality;
 enum { kCGBlendModeNormal = 0, kCGBlendModeCopy = 17 };
 #endif
