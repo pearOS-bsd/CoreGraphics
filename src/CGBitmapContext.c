@@ -737,16 +737,17 @@ PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient
     if (!g) return;
     pcg_affine inv = PCG(CGAffineTransformInvert)(c->gs->ctm);
     double dx = end.x - start.x, dy = end.y - start.y, len2 = dx * dx + dy * dy;
-    /* Apple samples the gradient from a lookup table of K cells along the axis (K = device length + 14, measured for
-     * lengths 32..512): the colour of a pixel is the colour at the centre of its cell; outside the axis it is the end colour */
+    /* Apple samples the gradient from a lookup table of K cells along the axis (K = 16 * ceil((device length + 2) / 16) - 2,
+     * measured for lengths 3..4000): the colour of a pixel is the colour at the centre of its cell; outside the axis it is the end colour */
     pcg_point ds = PCG(CGPointApplyAffineTransform)(start, c->gs->ctm), de = PCG(CGPointApplyAffineTransform)(end, c->gs->ctm);
-    double ldev = sqrt((de.x - ds.x) * (de.x - ds.x) + (de.y - ds.y) * (de.y - ds.y)), K = floor(ldev + 0.5) + 14;
+    double ldev = sqrt((de.x - ds.x) * (de.x - ds.x) + (de.y - ds.y) * (de.y - ds.y)), K = 16 * ceil((ldev + 2) / 16) - 2;
     for (long y = 0; y < (long)c->h; y++) for (long x = 0; x < (long)c->w; x++) {
         pcg_point p = PCG(CGPointApplyAffineTransform)((pcg_point){x + 0.5, y + 0.5}, inv);
         double t = len2 > 0 ? ((p.x - start.x) * dx + (p.y - start.y) * dy) / len2 : 0;
         if (t < 0) { if (!(options & 1)) continue; t = 0; }
         if (t > 1) { if (!(options & 2)) continue; t = 1; }
-        else if (t > 0) { double j = floor(t * K); if (j > K - 1) j = K - 1; t = (j + 0.5) / K; }
+        else if (t > 0) { double j = floor(t * K - 0.002);
+            if (j < 0) j = 0; if (j > K - 1) j = K - 1; t = (j + 0.5) / K; }
         grad_pixel(c, g, t, x, y);
     }
 }
