@@ -1220,6 +1220,30 @@ static void gradprobe6(void) {
     CGColorSpaceRelease(rgb);
 }
 
+/* radial gradients 2: which length decides the table size, the dither origin with one extend option, cones with a start radius */
+static void gradprobe7(void) {
+    const CGBitmapInfo bi = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGFloat bw[] = {0, 0, 0, 1, 1, 1, 1, 1};
+    struct { const char *n; double sx, sy, sr, ex, ey, er; int opt; double scale; } P[] = {
+        {"r20_24", 32, 32, 20, 32, 32, 24, 3, 1}, {"r24_20", 32, 32, 24, 32, 32, 20, 3, 1}, {"r10_15", 32, 32, 10, 32, 32, 15, 3, 1}, {"r15_10", 32, 32, 15, 32, 32, 10, 3, 1},
+        {"r1_4", 32, 32, 1, 32, 32, 4, 3, 1}, {"r4_30", 32, 32, 4, 32, 32, 30, 3, 1},
+        {"ring1", 32, 32, 8, 32, 32, 24, 1, 1}, {"ring2", 32, 32, 8, 32, 32, 24, 2, 1}, {"off1", 24, 32, 0, 40, 32, 20, 1, 1}, {"off2", 24, 32, 0, 40, 32, 20, 2, 1},
+        {"cone3", 24, 32, 4, 40, 32, 12, 3, 1}, {"cone0", 24, 32, 4, 40, 32, 12, 0, 1}, {"cone1", 24, 32, 4, 40, 32, 12, 1, 1}, {"cone2", 24, 32, 4, 40, 32, 12, 2, 1},
+        {"cone_d", 20, 20, 3, 44, 40, 9, 3, 1}, {"cone_d0", 20, 20, 3, 44, 40, 9, 0, 1}, {"conesc", 12, 16, 2, 20, 16, 6, 3, 2}, {"conesc0", 12, 16, 2, 20, 16, 6, 0, 2},
+        {"sr_off", 28, 32, 0, 36, 32, 12, 3, 1}, {"sr_far", 16, 32, 0, 48, 32, 8, 3, 1}, {"sr_far0", 16, 32, 0, 48, 32, 8, 0, 1},
+    };
+    for (size_t i = 0; i < sizeof P / sizeof *P; i++) {
+        CGGradientRef g = CGGradientCreateWithColorComponents(rgb, bw, NULL, 2);
+        CGContextRef c = mk(64, 64, 0, bi);
+        CGContextScaleCTM(c, P[i].scale, P[i].scale);
+        CGContextDrawRadialGradient(c, g, CGPointMake(P[i].sx, P[i].sy), P[i].sr, CGPointMake(P[i].ex, P[i].ey), P[i].er, P[i].opt);
+        char tag[64]; sprintf(tag, "g7.%s", P[i].n); dump(tag, c);
+        CGGradientRelease(g); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(rgb);
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1239,6 +1263,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "gradprobe4")) gradprobe4();
     if (all || !strcmp(which, "gradprobe5")) gradprobe5();
     if (all || !strcmp(which, "gradprobe6")) gradprobe6();
+    if (all || !strcmp(which, "gradprobe7")) gradprobe7();
     if (all || !strcmp(which, "ditherprobe3")) ditherprobe3();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
