@@ -50,8 +50,22 @@ PCG_EXPORT pcg_image_ref PCG(CGImageCreate)(size_t w, size_t h, size_t bpc, size
                                             pcg_bitmap_info info, pcg_provider_ref prov, const pcg_float *decode, bool interp, int intent) {
     PCG_CALL(); img_init();
     if (!w || !h || !cs || !prov) return NULL;
-    if (bpc != 8 && bpc != 16) return NULL;
-    if (bpp < bpc * (size_t)cs->ncomp || bpp % 8) return NULL;
+    /* creation rules measured on a macOS runner (test imgbad*): the pixel size must be exactly bpc * (components + one
+     * alpha or skip component); alpha infos 8+ and "alpha only" are refused; 16 bits only for one component;
+     * 5 bits per component is RGB555 (skip first), reported with the pixel-format bit 0x10000 */
+    unsigned ai = info & 0x1F;
+    if (ai > 6) return NULL;
+    size_t extra = ai == 0 ? 0 : 1;
+    if (cs->ncomp != 1 && cs->ncomp != 3) return NULL;
+    if (bpc == 5) {
+        if (cs->ncomp != 3 || bpp != 16 || ai != 6) return NULL;
+        info |= 0x10000;
+    } else {
+        if (bpc != 1 && bpc != 2 && bpc != 4 && bpc != 8 && bpc != 16) return NULL;
+        if (bpc == 16 && cs->ncomp != 1) return NULL;
+        if (bpc < 8 && (cs->ncomp != 1 || extra)) return NULL;
+        if (bpp != bpc * ((size_t)cs->ncomp + extra)) return NULL;
+    }
     if (bpr < (w * bpp + 7) / 8) return NULL;
     struct pcg_image *i = pcg_obj_new(PCG_CLS_IMAGE, sizeof *i);
     if (!i) return NULL;

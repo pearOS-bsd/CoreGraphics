@@ -590,34 +590,77 @@ static void img_px(const struct pcg_image *im, size_t x, size_t y, unsigned out[
     }
     out[0] = r; out[1] = g; out[2] = b; out[3] = a;
 }
+/* Resampling, measured on a macOS runner (test section "images", probes kern.*): every quality except "none" gives the
+ * same 2-tap interpolation when the picture is enlarged or reduced up to 2x; the position between two source pixel
+ * centres is rounded to 1/8 and the weights of the lower pixel are 255 240 224 192 128 63 31 15 0 (of 255).  The sample
+ * outside the picture is the edge pixel.  Reductions above 2x take the nearest pixel (floor). */
+static const unsigned wlow[9] = {255, 240, 224, 192, 128, 63, 31, 15, 0};
+static void axis_taps(double p, long n, long *a, long *b, unsigned *w, bool nearest, bool down) {
+    double sx = p - 0.5;
+    if (nearest) { long i = (long)floor(p); i = i < 0 ? 0 : i >= n ? n - 1 : i; *a = *b = i; *w = 255; return; }
+    double fl = floor(sx);
+    int k = (int)floor((sx - fl) * 8 + 0.5);
+    long i0 = (long)fl, i1 = i0 + 1;
+    *w = wlow[k];
+    if (down && k == 4) *w = 127;
+    *a = i0 < 0 ? 0 : i0 >= n ? n - 1 : i0;
+    *b = i1 < 0 ? 0 : i1 >= n ? n - 1 : i1;
+}
 PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_image_ref im) {
     PCG_CALL();
     if (!im || im->bpc != 8) return;
     struct gstate *g = c->gs;
     pcg_affine t = g->ctm;
     rect = PCG(CGRectStandardize)(rect);
-    /* image space (unit square, y up) to device: rect, then the CTM */
+    /* image pixel (x right, y down) to device */
     pcg_affine m = {rect.size.width / (pcg_float)im->w, 0, 0, -rect.size.height / (pcg_float)im->h, rect.origin.x, rect.origin.y + rect.size.height};
-    m = PCG(CGAffineTransformConcat)(m, t); /* image pixel (x, y down) -> device */
+    m = PCG(CGAffineTransformConcat)(m, t);
+    if (m.a * m.d - m.b * m.c == 0) return;
     pcg_affine inv = PCG(CGAffineTransformInvert)(m);
+    bool aligned = t.b == 0 && t.c == 0;
     pcg_rect box = PCG(CGRectApplyAffineTransform)((pcg_rect){{0, 0}, {(pcg_float)im->w, (pcg_float)im->h}}, m);
+    pcg_rect qbox = quant(box);
+    double rx = hypot(inv.a, inv.b), ry = hypot(inv.c, inv.d);
+    bool none = g->iq == 1, nx = none || rx > 2, ny = none || ry > 2, dx = rx > 1, dy = ry > 1;
     long x0 = (long)floor(fmax(box.origin.x, 0)), y0 = (long)floor(fmax(box.origin.y, 0));
     long x1 = (long)ceil(fmin(box.origin.x + box.size.width, (pcg_float)c->w)), y1 = (long)ceil(fmin(box.origin.y + box.size.height, (pcg_float)c->h));
     float A = (float)g->alpha;
     for (long y = y0; y < y1; y++) {
         uint8_t *row = (uint8_t *)c->data + (size_t)y * c->bpr;
         for (long x = x0; x < x1; x++) {
-            unsigned cc = cover8(g->clip, x, y);
+            unsigned cc = cover8(g->clip, x, y), cov = 255;
             if (!cc) continue;
-            pcg_point s = PCG(CGPointApplyAffineTransform)((pcg_point){x + 0.5, y + 0.5}, inv); /* nearest: pixel centre */
-            long sx = (long)floor(s.x), sy = (long)floor(s.y);
-            if (sx < 0 || sy < 0 || sx >= (long)im->w || sy >= (long)im->h) continue;
-            unsigned v[4]; img_px(im, (size_t)sx, (size_t)sy, v);
-            struct src sr; memset(&sr, 0, sizeof sr);
-            sr.A = A; sr.blend = g->blend;
+            pcg_point s = PCG(CGPointApplyAffineTransform)((pcg_point){x + 0.5, y + 0.5}, inv);
+            if (aligned) cov = cover8(qbox, x, y);
+            else if (s.x < 0 || s.y < 0 || s.x >= (pcg_float)im->w || s.y >= (pcg_float)im->h) cov = 0;
+            if (!cov) continue;
+            long xa, xb, ya, yb; unsigned wx, wy;
+            axis_taps(s.x, (long)im->w, &xa, &xb, &wx, nx, dx);
+            axis_taps(s.y, (long)im->h, &ya, &yb, &wy, ny, dy);
+            unsigned p00[4], p10[4], p01[4], p11[4], v[4];
+            img_px(im, (size_t)xa, (size_t)ya, p00); img_px(im, (size_t)xb, (size_t)ya, p10);
+            img_px(im, (size_t)xa, (size_t)yb, p01); img_px(im, (size_t)xb, (size_t)yb, p11);
+            for (int k = 0; k < 4; k++) {
+                unsigned top = (wx * p00[k] + (255 - wx) * p10[k] + 127) / 255, bot = (wx * p01[k] + (255 - wx) * p11[k] + 127) / 255;
+                v[k] = (wy * top + (255 - wy) * bot + 127) / 255;
+            }
             unsigned a = rnd32(v[3] * A), cr = rnd32(v[0] * A), cg = rnd32(v[1] * A), cb = rnd32(v[2] * A);
-            if (c->model == CS_GRAY) { float rgb[3] = {v[0] / 255.0f, v[1] / 255.0f, v[2] / 255.0f}; pcg_float d[3] = {rgb[0], rgb[1], rgb[2]}; cr = rnd32(to_gray(d) * a); }
-            if (cc != 255) { a = a * cc / 255; cr = cr * cc / 255; cg = cg * cc / 255; cb = cb * cc / 255; }
+            if (c->model == CS_GRAY) { /* luminance of the straight colour, then premultiplied again (measured on translucent pixels) */
+                pcg_float d[3] = {0, 0, 0};
+                if (v[3]) for (int k = 0; k < 3; k++) d[k] = fmin(1.0, (double)v[k] / v[3]);
+                cr = rnd32((float)(to_gray(d) * (float)a));
+            }
+            unsigned sc = cov == 255 ? cc : cov * cc / 255;
+            if (sc != 255) {
+                static int var = -1; if (var < 0) { const char *e = getenv("PCGV"); var = e ? atoi(e) : 1; }
+                float f = sc / 255.0f;
+                switch (var) {
+                case 0: a = a * sc / 255; cr = cr * sc / 255; cg = cg * sc / 255; cb = cb * sc / 255; break;
+                case 1: a = (a * sc + 127) / 255; cr = (cr * sc + 127) / 255; cg = (cg * sc + 127) / 255; cb = (cb * sc + 127) / 255; break;
+                case 2: a = rnd32(a * f); cr = rnd32(cr * f); cg = rnd32(cg * f); cb = rnd32(cb * f); break;
+                case 3: { unsigned a2 = rnd32(a * f); cr = (unsigned)(cr * f); cg = (unsigned)(cg * f); cb = (unsigned)(cb * f); a = a2; break; }
+                }
+            }
             unsigned keep = 255 - a, o;
             uint8_t *p = row + (size_t)x * c->bpp;
             if (c->model == CS_GRAY) { o = cr + div255(p[0] * keep); p[0] = o > 255 ? 255 : o; continue; }
@@ -625,6 +668,11 @@ PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_im
             o = cg + div255(p[c->off_g] * keep); p[c->off_g] = o > 255 ? 255 : o;
             o = cb + div255(p[c->off_b] * keep); p[c->off_b] = o > 255 ? 255 : o;
             o = a + div255(p[c->off_a] * keep); p[c->off_a] = o > 255 ? 255 : o;
+            if (!c->premul && A == 1.0f) { /* measured: an opaque-format destination gets 0xff in the skip byte when the context alpha is 1 ... */
+                p[c->off_a] = 255;
+                if (im->info == c->info) /* ... except when the picture has the destination's own format: its skip byte is copied */
+                    p[c->off_a] = pcg_provider_bytes(im->prov)[im->off + (size_t)ya * im->bpr + (size_t)xa * (im->bpp / 8) + (size_t)c->off_a];
+            }
         }
     }
 }
