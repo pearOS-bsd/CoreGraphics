@@ -983,13 +983,13 @@ PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_im
 }
 
 /* ---- round 5: space conversion, colours by components, line helpers, text state ---- */
-PCG_EXPORT pcg_affine PCG(CGContextGetUserSpaceToDeviceSpaceTransform)(pcg_context_ref c) { PCG_CALL(); return PCG(CGContextGetCTM)(c); }
-PCG_EXPORT pcg_point PCG(CGContextConvertPointToDeviceSpace)(pcg_context_ref c, pcg_point p) { PCG_CALL(); return PCG(CGPointApplyAffineTransform)(p, PCG(CGContextGetCTM)(c)); }
-PCG_EXPORT pcg_point PCG(CGContextConvertPointToUserSpace)(pcg_context_ref c, pcg_point p) { PCG_CALL(); return PCG(CGPointApplyAffineTransform)(p, PCG(CGAffineTransformInvert)(PCG(CGContextGetCTM)(c))); }
-PCG_EXPORT pcg_size PCG(CGContextConvertSizeToDeviceSpace)(pcg_context_ref c, pcg_size s) { PCG_CALL(); return PCG(CGSizeApplyAffineTransform)(s, PCG(CGContextGetCTM)(c)); }
-PCG_EXPORT pcg_size PCG(CGContextConvertSizeToUserSpace)(pcg_context_ref c, pcg_size s) { PCG_CALL(); return PCG(CGSizeApplyAffineTransform)(s, PCG(CGAffineTransformInvert)(PCG(CGContextGetCTM)(c))); }
-PCG_EXPORT pcg_rect PCG(CGContextConvertRectToDeviceSpace)(pcg_context_ref c, pcg_rect r) { PCG_CALL(); return PCG(CGRectApplyAffineTransform)(r, PCG(CGContextGetCTM)(c)); }
-PCG_EXPORT pcg_rect PCG(CGContextConvertRectToUserSpace)(pcg_context_ref c, pcg_rect r) { PCG_CALL(); return PCG(CGRectApplyAffineTransform)(r, PCG(CGAffineTransformInvert)(PCG(CGContextGetCTM)(c))); }
+PCG_EXPORT pcg_affine PCG(CGContextGetUserSpaceToDeviceSpaceTransform)(pcg_context_ref c) { PCG_CALL(); return c->gs->ctm; }
+PCG_EXPORT pcg_point PCG(CGContextConvertPointToDeviceSpace)(pcg_context_ref c, pcg_point p) { PCG_CALL(); return PCG(CGPointApplyAffineTransform)(p, c->gs->ctm); }
+PCG_EXPORT pcg_point PCG(CGContextConvertPointToUserSpace)(pcg_context_ref c, pcg_point p) { PCG_CALL(); return PCG(CGPointApplyAffineTransform)(p, PCG(CGAffineTransformInvert)(c->gs->ctm)); }
+PCG_EXPORT pcg_size PCG(CGContextConvertSizeToDeviceSpace)(pcg_context_ref c, pcg_size s) { PCG_CALL(); return PCG(CGSizeApplyAffineTransform)(s, c->gs->ctm); }
+PCG_EXPORT pcg_size PCG(CGContextConvertSizeToUserSpace)(pcg_context_ref c, pcg_size s) { PCG_CALL(); return PCG(CGSizeApplyAffineTransform)(s, PCG(CGAffineTransformInvert)(c->gs->ctm)); }
+PCG_EXPORT pcg_rect PCG(CGContextConvertRectToDeviceSpace)(pcg_context_ref c, pcg_rect r) { PCG_CALL(); return PCG(CGRectApplyAffineTransform)(r, c->gs->ctm); }
+PCG_EXPORT pcg_rect PCG(CGContextConvertRectToUserSpace)(pcg_context_ref c, pcg_rect r) { PCG_CALL(); return PCG(CGRectApplyAffineTransform)(r, PCG(CGAffineTransformInvert)(c->gs->ctm)); }
 
 PCG_EXPORT void PCG(CGContextSetFillColorSpace)(pcg_context_ref c, pcg_colorspace_ref cs) {
     PCG_CALL(); if (!cs || cs->model == PCG_CS_CMYK) return;

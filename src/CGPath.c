@@ -269,13 +269,16 @@ PCG_EXPORT void PCG(CGPathAddArcToPoint)(pcg_path_ref p, const pcg_affine *m, pc
     pcg_float ax = c0.x - x1, ay = c0.y - y1, bx = x2 - x1, by = y2 - y1;
     pcg_float la = hypot(ax, ay), lb = hypot(bx, by);
     pcg_float cross = ax * by - ay * bx, dot = ax * bx + ay * by;
-    if (la == 0 || lb == 0 || cross == 0 || radius == 0) { PCG(CGPathAddLineToPoint)(p, m, x1, y1); return; }
+    if (radius == 0 && la != 0 && lb != 0 && cross != 0) { /* Apple: a zero radius still adds the degenerate curve */
+        PCG(CGPathAddLineToPoint)(p, m, x1, y1); PCG(CGPathAddCurveToPoint)(p, m, x1, y1, x1, y1, x1, y1); return; }
+    if (la == 0 || lb == 0 || cross == 0) { PCG(CGPathAddLineToPoint)(p, m, x1, y1); return; }
     pcg_float ang = atan2(fabs(cross), dot);          /* angle at the corner between the two edges */
-    pcg_float d = fabs(radius) / tan(ang / 2);        /* corner to the tangent points */
+    pcg_float cs_ = dot / (la * lb), d = radius * sqrt((1 + cs_) / (1 - cs_)); /* = r / tan(ang/2), exact for right angles */
+           /* corner to the tangent points */
     pcg_point t1 = {x1 + ax / la * d, y1 + ay / la * d}, t2 = {x1 + bx / lb * d, y1 + by / lb * d};
     /* bisector direction -> centre */
     pcg_float ux = ax / la + bx / lb, uy = ay / la + by / lb, lu = hypot(ux, uy);
-    pcg_float h = fabs(radius) / sin(ang / 2);
+    pcg_float h = radius / sin(ang / 2);   /* a negative radius mirrors the arc (Apple, a2p5) */
     pcg_point cc = {x1 + ux / lu * h, y1 + uy / lu * h};
     pcg_float a0 = atan2(t1.y - cc.y, t1.x - cc.x), a1 = atan2(t2.y - cc.y, t2.x - cc.x);
     PCG(CGPathAddLineToPoint)(p, m, t1.x, t1.y);
@@ -339,7 +342,8 @@ PCG_EXPORT bool PCG(CGPathContainsPoint)(pcg_path_ref p, const pcg_affine *m, pc
 PCG_EXPORT bool PCG(CGPathIsRect)(pcg_path_ref p, pcg_rect *rect) {
     PCG_CALL();
     /* a move, three or four lines (the last may return to the start) and optionally a close, axis aligned */
-    int n = p->n; if (n && p->type[n - 1] == EL_CLOSE) n--;
+    int n = p->n; if (!n || p->type[n - 1] != EL_CLOSE) return false; /* Apple: an open outline is never a rect (compared, run 49885357780) */
+    n--;
     if (n < 4 || n > 5 || p->type[0] != EL_MOVE) return false;
     for (int i = 1; i < n; i++) if (p->type[i] != EL_LINE) return false;
     pcg_point *q = p->pt;
