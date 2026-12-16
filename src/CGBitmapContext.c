@@ -12,7 +12,7 @@ struct gstate {
     pcg_float fill[4]; /* r g b a, or gray in [0] */
     pcg_float alpha;
     pcg_rect clip;    /* device space, pixels, y down */
-    int blend;
+    int blend; int iq;
     bool isgray; pcg_float gray; /* fill colour was set in the gray space */
     pcg_float stroke[4]; bool sisgray; pcg_float sgray;
     pcg_float lw, miter; int cap, join; /* line width (user space), miter limit, cap 0 butt 1 round 2 square, join 0 miter 1 round 2 bevel */
@@ -103,6 +103,8 @@ PCG_EXPORT pcg_affine PCG(CGContextGetCTM)(pcg_context_ref c) {
     return PCG(CGAffineTransformConcat)(c->gs->ctm, PCG(CGAffineTransformInvert)(flip));
 }
 PCG_EXPORT void PCG(CGContextSetAlpha)(pcg_context_ref c, pcg_float a) { PCG_CALL(); c->gs->alpha = a < 0 ? 0 : a > 1 ? 1 : a; }
+PCG_EXPORT void PCG(CGContextSetInterpolationQuality)(pcg_context_ref c, int q) { PCG_CALL(); c->gs->iq = q; }
+PCG_EXPORT int PCG(CGContextGetInterpolationQuality)(pcg_context_ref c) { PCG_CALL(); return c->gs->iq; }
 PCG_EXPORT void PCG(CGContextSetBlendMode)(pcg_context_ref c, int m) { PCG_CALL(); c->gs->blend = m; }
 static void ctx_fin(void *o) {
     struct pcg_context *c = o;
@@ -550,6 +552,7 @@ PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_im
     if (!im || im->bpc != 8) return;
     struct gstate *g = c->gs;
     pcg_affine t = g->ctm;
+    rect = PCG(CGRectStandardize)(rect);
     /* image space (unit square, y up) to device: rect, then the CTM */
     pcg_affine m = {rect.size.width / (pcg_float)im->w, 0, 0, -rect.size.height / (pcg_float)im->h, rect.origin.x, rect.origin.y + rect.size.height};
     m = PCG(CGAffineTransformConcat)(m, t); /* image pixel (x, y down) -> device */

@@ -610,6 +610,7 @@ if (th_have_cf()) {
 }
 
 /* ---- images ---- */
+enum { kCGImageAlphaLast_ = 3, kCGImageAlphaFirst_ = 4, kCGImageAlphaOnly_ = 7 };
 static int relcount;
 static void relcb(void *info, const void *data, size_t size) { (void)info; (void)data; (void)size; relcount++; }
 static void hex(const char *tag, const unsigned char *d, size_t n) { printf("%s ", tag); for (size_t i = 0; i < n; i++) printf("%02x", d[i]); printf("\n"); }
@@ -639,7 +640,6 @@ static void images(void) {
         pack(buf, bpr, fm[f].lay, fm[f].premul);
         relcount = 0;
         CGDataProviderRef p = CGDataProviderCreateWithData(buf + 0, buf, bpr * 3, relcb);
-        sprintf(tag, "img%d.prov.info", f); pb(tag, CGDataProviderGetInfo(p) == buf);
         im[f] = CGImageCreate(4, 3, 8, (size_t)fm[f].bpp, bpr, fm[f].gray ? gray : rgb, fm[f].info, p, NULL, false, 0);
         sprintf(tag, "img%d.create", f); pb(tag, im[f] != NULL);
         sprintf(tag, "img%d.prov.rc", f); pd(tag, (double)th_retaincount(p));
@@ -678,6 +678,11 @@ static void images(void) {
             {4, 3, 8, 32, 16, 0, 0, 1}, {4, 3, 8, 32, 16, 0, kCGImageAlphaNoneSkipLast, 1}, {4, 3, 8, 32, 16, 0, 9, 1},
             {4, 3, 8, 32, 0, 0, kCGImageAlphaPremultipliedLast, 1}, {4, 3, 8, 24, 12, 0, kCGImageAlphaNone, 1},
             {4, 3, 8, 16, 8, 0, kCGImageAlphaPremultipliedLast, 1}, {4, 3, 8, 8, 4, 1, kCGImageAlphaPremultipliedLast, 1},
+            {4, 3, 16, 48, 24, 0, kCGImageAlphaNone, 1}, {4, 3, 16, 64, 32, 0, kCGImageAlphaNoneSkipLast, 1}, {4, 3, 16, 64, 32, 0, kCGImageAlphaPremultipliedLast | 0x1000, 1},
+            {4, 3, 16, 64, 32, 0, kCGImageAlphaPremultipliedLast | 0x3000, 1}, {4, 3, 16, 16, 8, 1, kCGImageAlphaNone, 1}, {4, 3, 8, 32, 16, 0, kCGImageAlphaLast_, 1},
+            {4, 3, 8, 32, 16, 0, kCGImageAlphaFirst_, 1}, {4, 3, 8, 32, 16, 0, kCGImageAlphaPremultipliedLast | 0x2000, 1}, {4, 3, 8, 32, 16, 0, kCGImageAlphaPremultipliedFirst | 0x4000, 1},
+            {4, 3, 8, 16, 8, 1, kCGImageAlphaLast_, 1}, {4, 3, 8, 16, 8, 1, kCGImageAlphaNoneSkipLast, 1}, {4, 3, 8, 16, 8, 1, kCGImageAlphaPremultipliedFirst, 1}, {4, 3, 8, 24, 12, 0, kCGImageAlphaNoneSkipLast, 1},
+            {4, 3, 8, 32, 16, 0, kCGImageAlphaOnly_, 1}, {4, 3, 8, 8, 4, 1, kCGImageAlphaOnly_, 1}, {4, 3, 32, 128, 64, 0, kCGImageAlphaNoneSkipLast | 0x100, 1}, {4, 3, 1, 1, 1, 1, kCGImageAlphaNone, 1}, {4, 3, 2, 2, 1, 1, kCGImageAlphaNone, 1}, {4, 3, 4, 4, 2, 1, kCGImageAlphaNone, 1},
         };
         for (int i = 0; i < (int)(sizeof bad / sizeof *bad); i++) {
             r = CGImageCreate(bad[i].w, bad[i].h, bad[i].bpc, bad[i].bpp, bad[i].bpr, bad[i].cs == 0 ? rgb : bad[i].cs == 1 ? gray : NULL,
@@ -699,7 +704,6 @@ static void images(void) {
             CGDataProviderRef q = CGDataProviderCreateWithCFData(cd);
             const void *back = CGDataProviderCopyData(q);
             pd("prov.cfdata.len", (double)th_datalen(back)); hex("prov.cfdata", th_databytes(back), 16);
-            pb("prov.cfdata.getinfo", CGDataProviderGetInfo(q) == NULL);
             th_free(back); CGDataProviderRelease(q); th_free(cd);
             pb("prov.null.cfdata", CGDataProviderCreateWithCFData(NULL) == NULL);
         }
@@ -707,18 +711,20 @@ static void images(void) {
         pb("prov.typeid", CGDataProviderGetTypeID() != CGImageGetTypeID());
     }
     /* drawing: destination 8x6 context with a grey background, then image formats at several places */
-    CGBitmapInfo dinfo[] = {kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little, kCGImageAlphaPremultipliedLast};
+    CGBitmapInfo dinfo[] = {kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little, kCGImageAlphaPremultipliedLast,
+                            kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little, kCGImageAlphaNoneSkipLast, kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little};
     struct { const char *name; double x, y, w, h; double alpha; } dr[] = {
         {"d1to1", 2, 1, 4, 3, 1}, {"dalpha", 2, 1, 4, 3, 0.5}, {"dfrac", 2.5, 1.25, 4, 3, 1}, {"dup2", 0, 0, 8, 6, 1},
         {"ddown", 1, 1, 2, 1.5, 1}, {"dup15", 1, 0, 6, 4.5, 1}, {"dflip", 2, 1, 4, -3, 1}, {"dfliph", 2, 1, -4, 3, 1},
         {"dsmall", 3, 2, 1, 1, 1}, {"dfracup", 0.5, 0.5, 6.5, 5, 1}, {"dthird", 0, 0, 12, 9, 1}, {"dedge", -2, -1, 4, 3, 1},
     };
-    for (int dk = 0; dk < 2; dk++) for (int f = 0; f < 8; f++) for (int k = 0; k < (int)(sizeof dr / sizeof *dr); k++) {
+    for (int dk = 0; dk < 5; dk++) for (int f = 0; f < 8; f++) for (int k = 0; k < (int)(sizeof dr / sizeof *dr); k++) {
         if (dk == 1 && (f > 2 || k > 3)) continue;
+        if (dk >= 2 && k > 1) continue;
         if (!im[f]) continue;
         if (f > 3 && k > 3 && k != 6) continue;
         CGContextRef c = mk(8, 6, 0, dinfo[dk]);
-        CGContextSetRGBFillColor(c, 0.2, 0.4, 0.6, 1); CGContextFillRect(c, CGRectMake(0, 0, 8, 6));
+        if (dk != 4) { CGContextSetRGBFillColor(c, 0.2, 0.4, 0.6, 1); CGContextFillRect(c, CGRectMake(0, 0, 8, 6)); }
         CGContextSetAlpha(c, dr[k].alpha);
         CGContextDrawImage(c, CGRectMake(dr[k].x, dr[k].y, dr[k].w, dr[k].h), im[f]);
         sprintf(tag, "draw.%s.f%d.d%d", dr[k].name, f, dk); dump(tag, c);
@@ -758,6 +764,52 @@ static void images(void) {
         c = mk(8, 6, 0, dinfo[0]);
         CGContextDrawImage(c, CGRectMake(0, 0, 12, 9), ii); dump("draw.interp.up3", c); CGContextRelease(c);
         CGImageRelease(ii); CGDataProviderRelease(p);
+    }
+    /* resampling kernel: a 1-row gray picture with an impulse and with a step, scaled by several factors and qualities */
+    {
+        unsigned char imp[16] = {0}, stp[16] = {0}, r5[25] = {0};
+        imp[6] = 255; for (int i = 8; i < 16; i++) stp[i] = 255; r5[12] = 255;
+        const unsigned char *srcs[2] = {imp, stp};
+        const char *nm[2] = {"imp", "step"};
+        int widths[] = {16, 24, 32, 48, 64, 8, 4, 10, 40};
+        int quals[] = {-1, 0, 1, 2, 3, 4};
+        for (int si = 0; si < 2; si++) for (int wi = 0; wi < 9; wi++) for (int qi = 0; qi < 6; qi++) for (int ip = 0; ip < 2; ip++) {
+            if (ip && (qi != 0 || wi > 3)) continue;
+            CGDataProviderRef p = CGDataProviderCreateWithData(NULL, srcs[si], 16, NULL);
+            CGImageRef ii = CGImageCreate(16, 1, 8, 8, 16, gray, kCGImageAlphaNone, p, NULL, ip, 0);
+            CGContextRef c = mk(64, 1, 1, kCGImageAlphaNone);
+            if (quals[qi] >= 0) CGContextSetInterpolationQuality(c, quals[qi]);
+            if (si == 1) { CGContextSetGrayFillColor(c, 0, 1); }
+            CGContextDrawImage(c, CGRectMake(0, 0, widths[wi], 1), ii);
+            sprintf(tag, "kern.%s.w%d.q%d.i%d", nm[si], widths[wi], quals[qi], ip); dump(tag, c);
+            CGContextRelease(c); CGImageRelease(ii); CGDataProviderRelease(p);
+        }
+        /* vertical, fractional offset, and 2D */
+        for (int vi = 0; vi < 3; vi++) {
+            CGDataProviderRef p = CGDataProviderCreateWithData(NULL, imp, 16, NULL);
+            CGImageRef ii = CGImageCreate(1, 16, 8, 8, 1, gray, kCGImageAlphaNone, p, NULL, false, 0);
+            CGContextRef c = mk(1, 64, 1, kCGImageAlphaNone);
+            CGContextDrawImage(c, CGRectMake(0, vi == 2 ? 0.37 : 0, 1, vi == 0 ? 32 : 48), ii);
+            sprintf(tag, "kern.vert%d", vi); dump(tag, c); CGContextRelease(c); CGImageRelease(ii); CGDataProviderRelease(p);
+        }
+        for (int fo = 0; fo < 4; fo++) {
+            CGDataProviderRef p = CGDataProviderCreateWithData(NULL, imp, 16, NULL);
+            CGImageRef ii = CGImageCreate(16, 1, 8, 8, 16, gray, kCGImageAlphaNone, p, NULL, false, 0);
+            CGContextRef c = mk(64, 1, 1, kCGImageAlphaNone);
+            CGContextDrawImage(c, CGRectMake(0.25 * fo + 0.1, 0, 32, 1), ii);
+            sprintf(tag, "kern.off%d", fo); dump(tag, c); CGContextRelease(c); CGImageRelease(ii); CGDataProviderRelease(p);
+        }
+        CGDataProviderRef p = CGDataProviderCreateWithData(NULL, r5, 25, NULL);
+        CGImageRef ii = CGImageCreate(5, 5, 8, 8, 5, gray, kCGImageAlphaNone, p, NULL, false, 0);
+        CGContextRef c = mk(15, 15, 1, kCGImageAlphaNone);
+        CGContextDrawImage(c, CGRectMake(0, 0, 15, 15), ii); dump("kern.2d", c);
+        CGContextRelease(c); CGImageRelease(ii); CGDataProviderRelease(p);
+        c = mk(4, 4, 1, kCGImageAlphaNone);
+        printf("iq.default %d\n", (int)CGContextGetInterpolationQuality(c));
+        for (int q = 0; q < 5; q++) { CGContextSetInterpolationQuality(c, q); printf("iq.set%d %d\n", q, (int)CGContextGetInterpolationQuality(c)); }
+        CGContextSetInterpolationQuality(c, 2); CGContextSaveGState(c); CGContextSetInterpolationQuality(c, 3); CGContextRestoreGState(c);
+        printf("iq.restore %d\n", (int)CGContextGetInterpolationQuality(c));
+        CGContextRelease(c);
     }
     /* contexts to images, copy semantics, sub-images */
     for (int f = 0; f < 8; f++) {

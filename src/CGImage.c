@@ -21,7 +21,6 @@ PCG_EXPORT pcg_provider_ref PCG(CGDataProviderCreateWithData)(void *info, const 
 PCG_EXPORT pcg_provider_ref PCG(CGDataProviderRetain)(pcg_provider_ref p) { PCG_CALL(); return pcg_obj_retain(p); }
 PCG_EXPORT void PCG(CGDataProviderRelease)(pcg_provider_ref p) { PCG_CALL(); pcg_obj_release(p); }
 PCG_EXPORT unsigned long PCG(CGDataProviderGetTypeID)(void) { PCG_CALL(); prov_init(); return pcg_obj_typeid(PCG_CLS_PROVIDER); }
-PCG_EXPORT void *PCG(CGDataProviderGetInfo)(pcg_provider_ref p) { PCG_CALL(); return p->info; }
 #ifdef PCG_USE_CF
 PCG_EXPORT pcg_provider_ref PCG(CGDataProviderCreateWithCFData)(pcg_cf d0) {
     PCG_CALL(); prov_init();

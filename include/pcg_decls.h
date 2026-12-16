@@ -33,6 +33,8 @@ PCG_EXPORT void PCG(CGContextScaleCTM)(pcg_context_ref c, pcg_float sx, pcg_floa
 PCG_EXPORT void PCG(CGContextRotateCTM)(pcg_context_ref c, pcg_float a);
 PCG_EXPORT pcg_affine PCG(CGContextGetCTM)(pcg_context_ref c);
 PCG_EXPORT void PCG(CGContextSetAlpha)(pcg_context_ref c, pcg_float a);
+PCG_EXPORT void PCG(CGContextSetInterpolationQuality)(pcg_context_ref c, int q);
+PCG_EXPORT int PCG(CGContextGetInterpolationQuality)(pcg_context_ref c);
 PCG_EXPORT void PCG(CGContextSetBlendMode)(pcg_context_ref c, int m);
 PCG_EXPORT void PCG(CGContextSetRGBFillColor)(pcg_context_ref c, pcg_float r, pcg_float g, pcg_float b, pcg_float a);
 PCG_EXPORT void PCG(CGContextSetGrayFillColor)(pcg_context_ref c, pcg_float g, pcg_float a);
@@ -124,7 +126,6 @@ PCG_EXPORT pcg_provider_ref PCG(CGDataProviderCreateWithData)(void *info, const 
 PCG_EXPORT pcg_provider_ref PCG(CGDataProviderRetain)(pcg_provider_ref p);
 PCG_EXPORT void PCG(CGDataProviderRelease)(pcg_provider_ref p);
 PCG_EXPORT unsigned long PCG(CGDataProviderGetTypeID)(void);
-PCG_EXPORT void *PCG(CGDataProviderGetInfo)(pcg_provider_ref p);
 PCG_EXPORT pcg_provider_ref PCG(CGDataProviderCreateWithCFData)(pcg_cf d0);
 PCG_EXPORT pcg_cf PCG(CGDataProviderCopyData)(pcg_provider_ref p);
 PCG_EXPORT pcg_image_ref PCG(CGImageCreate)(size_t w, size_t h, size_t bpc, size_t bpp, size_t bpr, pcg_colorspace_ref cs, pcg_bitmap_info info, pcg_provider_ref prov, const pcg_float *decode, bool interp, int intent);
