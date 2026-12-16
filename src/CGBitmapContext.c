@@ -807,11 +807,12 @@ PCG_EXPORT void PCG(CGContextDrawRadialGradient)(pcg_context_ref c, pcg_gradient
     double A = cdx * cdx + cdy * cdy - dr * dr;
     pcg_point ds = PCG(CGPointApplyAffineTransform)(sc, c->gs->ctm), de = PCG(CGPointApplyAffineTransform)(ec, c->gs->ctm);
     /* Measured (probes gradprobe6, 12 shapes): the table size follows the largest extent of the circle family in device
-     * pixels, L = |centre distance| + max(r0, r1), K = 16 * ceil((L + 2) / 16) - 2 (lengths 14..206 seen: K 14, 30, 46, 206). */
+     * pixels, L = |centre distance| + |r1 - r0|, K = 16 * ceil((L + 2) / 16) - 2 (lengths 4..206 seen: K 14, 30, 46, 206). gradprobe7
+     * (concentric rings 20/24, 10/15) showed |r1 - r0| rather than max(r0, r1); all earlier shapes fit as well (start radius 0). */
     pcg_affine m = c->gs->ctm;
     double scale = sqrt(fabs(m.a * m.d - m.b * m.c));
     double cd = sqrt((de.x - ds.x) * (de.x - ds.x) + (de.y - ds.y) * (de.y - ds.y));
-    double K = 16 * ceil((cd + (sr > er ? sr : er) * scale + 2) / 16) - 2;
+    double K = 16 * ceil((cd + fabs(er - sr) * scale + 2) / 16) - 2;
     /* Dither: the same 16 x 16 matrix, rows = buffer row, columns = pixel x; but when the start is a point on the end centre
      * (a plain circle) the column index is (x + 1) >> 1. The origin is the top left of the painted region: the whole context
      * with an extend option, else the box of the union of both circles (floor). */
