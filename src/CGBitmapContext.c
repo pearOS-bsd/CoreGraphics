@@ -17,6 +17,7 @@ struct gstate {
     pcg_rect clip;    /* device space, pixels, y down */
     pcg_rect box;     /* bounding box of the clip, device space; CGRectNull when empty (what GetClipBoundingBox reports) */
     int blend; int iq;
+    signed char fsp, ssp; /* fill/stroke colour space as set: 0 initial (DeviceGray), 1 gray, 2 rgb */
     bool isgray; pcg_float gray; /* fill colour was set in the gray space */
     pcg_float stroke[4]; bool sisgray; pcg_float sgray;
     pcg_float dash[16]; int ndash; pcg_float dphase; /* user space */
@@ -33,6 +34,7 @@ struct pcg_context {
     pcg_colorspace_ref cs; pcg_bitmap_info info;
     struct gstate *gs;
     pcg_path_ref path; /* current path, in device space */
+    pcg_affine tm; bool tmset; int tmode; pcg_float cspace, fsize; /* text state: matrix (identity until set), drawing mode */
 };
 
 static void mask_unref(struct cmask *m) { if (m && --m->ref == 0) free(m); }
@@ -124,10 +126,10 @@ static void ctx_fin(void *o) {
 static void ctx_init(void) { pcg_obj_class(PCG_CLS_CONTEXT, "CGContext", ctx_fin, NULL); }
 static pcg_float clamp01(pcg_float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 PCG_EXPORT void PCG(CGContextSetRGBFillColor)(pcg_context_ref c, pcg_float r, pcg_float g, pcg_float b, pcg_float a) {
-    PCG_CALL(); pcg_float *f = c->gs->fill; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a); c->gs->isgray = false;
+    PCG_CALL(); pcg_float *f = c->gs->fill; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a); c->gs->isgray = false; c->gs->fsp = 2;
 }
 PCG_EXPORT void PCG(CGContextSetGrayFillColor)(pcg_context_ref c, pcg_float g, pcg_float a) {
-    PCG_CALL(); pcg_float *f = c->gs->fill; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->isgray = true; c->gs->gray = clamp01(g);
+    PCG_CALL(); pcg_float *f = c->gs->fill; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->isgray = true; c->gs->gray = clamp01(g); c->gs->fsp = 1;
 }
 PCG_EXPORT void PCG(CGContextClipToRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL();
@@ -266,8 +268,8 @@ PCG_EXPORT void PCG(CGContextSetFillColorWithColor)(pcg_context_ref c, pcg_color
     struct pcg_color *k = (struct pcg_color *)col;
     if (!k) return;
     pcg_float *f = c->gs->fill;
-    if (k->cs->model == PCG_CS_GRAY) { f[0] = f[1] = f[2] = clamp01(k->comp[0]); f[3] = clamp01(k->comp[1]); c->gs->isgray = true; c->gs->gray = f[0]; }
-    else { f[0] = clamp01(k->comp[0]); f[1] = clamp01(k->comp[1]); f[2] = clamp01(k->comp[2]); f[3] = clamp01(k->comp[3]); c->gs->isgray = false; }
+    if (k->cs->model == PCG_CS_GRAY) { f[0] = f[1] = f[2] = clamp01(k->comp[0]); f[3] = clamp01(k->comp[1]); c->gs->isgray = true; c->gs->gray = f[0]; c->gs->fsp = 1; }
+    else { f[0] = clamp01(k->comp[0]); f[1] = clamp01(k->comp[1]); f[2] = clamp01(k->comp[2]); f[3] = clamp01(k->comp[3]); c->gs->isgray = false; c->gs->fsp = 2; }
 }
 
 /* ---- paths in the context and the fill rasteriser ---- */
@@ -572,10 +574,10 @@ PCG_EXPORT void PCG(CGContextSetLineCap)(pcg_context_ref c, int cap) { PCG_CALL(
 PCG_EXPORT void PCG(CGContextSetLineJoin)(pcg_context_ref c, int join) { PCG_CALL(); c->gs->join = join; }
 PCG_EXPORT void PCG(CGContextSetMiterLimit)(pcg_context_ref c, pcg_float m) { PCG_CALL(); c->gs->miter = m; }
 PCG_EXPORT void PCG(CGContextSetRGBStrokeColor)(pcg_context_ref c, pcg_float r, pcg_float g, pcg_float b, pcg_float a) {
-    PCG_CALL(); pcg_float *f = c->gs->stroke; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a); c->gs->sisgray = false;
+    PCG_CALL(); pcg_float *f = c->gs->stroke; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a); c->gs->sisgray = false; c->gs->ssp = 2;
 }
 PCG_EXPORT void PCG(CGContextSetGrayStrokeColor)(pcg_context_ref c, pcg_float g, pcg_float a) {
-    PCG_CALL(); pcg_float *f = c->gs->stroke; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->sisgray = true; c->gs->sgray = clamp01(g);
+    PCG_CALL(); pcg_float *f = c->gs->stroke; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->sisgray = true; c->gs->sgray = clamp01(g); c->gs->ssp = 1;
 }
 PCG_EXPORT void PCG(CGContextStrokeRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddRect)(c, r); PCG(CGContextStrokePath)(c);
@@ -681,8 +683,8 @@ PCG_EXPORT void PCG(CGContextSetStrokeColorWithColor)(pcg_context_ref c, pcg_col
     struct pcg_color *k = (struct pcg_color *)col;
     if (!k) return;
     pcg_float *f = c->gs->stroke;
-    if (k->cs->model == PCG_CS_GRAY) { f[0] = f[1] = f[2] = clamp01(k->comp[0]); f[3] = clamp01(k->comp[1]); c->gs->sisgray = true; c->gs->sgray = f[0]; }
-    else { f[0] = clamp01(k->comp[0]); f[1] = clamp01(k->comp[1]); f[2] = clamp01(k->comp[2]); f[3] = clamp01(k->comp[3]); c->gs->sisgray = false; }
+    if (k->cs->model == PCG_CS_GRAY) { f[0] = f[1] = f[2] = clamp01(k->comp[0]); f[3] = clamp01(k->comp[1]); c->gs->sisgray = true; c->gs->sgray = f[0]; c->gs->ssp = 1; }
+    else { f[0] = clamp01(k->comp[0]); f[1] = clamp01(k->comp[1]); f[2] = clamp01(k->comp[2]); f[3] = clamp01(k->comp[3]); c->gs->sisgray = false; c->gs->ssp = 2; }
 }
 
 /* ---- gradients ---- */
@@ -979,3 +981,49 @@ PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_im
         }
     }
 }
+
+/* ---- round 5: space conversion, colours by components, line helpers, text state ---- */
+PCG_EXPORT pcg_affine PCG(CGContextGetUserSpaceToDeviceSpaceTransform)(pcg_context_ref c) { PCG_CALL(); return PCG(CGContextGetCTM)(c); }
+PCG_EXPORT pcg_point PCG(CGContextConvertPointToDeviceSpace)(pcg_context_ref c, pcg_point p) { PCG_CALL(); return PCG(CGPointApplyAffineTransform)(p, PCG(CGContextGetCTM)(c)); }
+PCG_EXPORT pcg_point PCG(CGContextConvertPointToUserSpace)(pcg_context_ref c, pcg_point p) { PCG_CALL(); return PCG(CGPointApplyAffineTransform)(p, PCG(CGAffineTransformInvert)(PCG(CGContextGetCTM)(c))); }
+PCG_EXPORT pcg_size PCG(CGContextConvertSizeToDeviceSpace)(pcg_context_ref c, pcg_size s) { PCG_CALL(); return PCG(CGSizeApplyAffineTransform)(s, PCG(CGContextGetCTM)(c)); }
+PCG_EXPORT pcg_size PCG(CGContextConvertSizeToUserSpace)(pcg_context_ref c, pcg_size s) { PCG_CALL(); return PCG(CGSizeApplyAffineTransform)(s, PCG(CGAffineTransformInvert)(PCG(CGContextGetCTM)(c))); }
+PCG_EXPORT pcg_rect PCG(CGContextConvertRectToDeviceSpace)(pcg_context_ref c, pcg_rect r) { PCG_CALL(); return PCG(CGRectApplyAffineTransform)(r, PCG(CGContextGetCTM)(c)); }
+PCG_EXPORT pcg_rect PCG(CGContextConvertRectToUserSpace)(pcg_context_ref c, pcg_rect r) { PCG_CALL(); return PCG(CGRectApplyAffineTransform)(r, PCG(CGAffineTransformInvert)(PCG(CGContextGetCTM)(c))); }
+
+PCG_EXPORT void PCG(CGContextSetFillColorSpace)(pcg_context_ref c, pcg_colorspace_ref cs) {
+    PCG_CALL(); if (!cs || cs->model == PCG_CS_CMYK) return;
+    pcg_float *f = c->gs->fill; f[0] = f[1] = f[2] = 0; f[3] = 1;
+    c->gs->isgray = cs->model == PCG_CS_GRAY; c->gs->gray = 0; c->gs->fsp = cs->model == PCG_CS_GRAY ? 1 : 2;
+}
+PCG_EXPORT void PCG(CGContextSetStrokeColorSpace)(pcg_context_ref c, pcg_colorspace_ref cs) {
+    PCG_CALL(); if (!cs || cs->model == PCG_CS_CMYK) return;
+    pcg_float *f = c->gs->stroke; f[0] = f[1] = f[2] = 0; f[3] = 1;
+    c->gs->sisgray = cs->model == PCG_CS_GRAY; c->gs->sgray = 0; c->gs->ssp = cs->model == PCG_CS_GRAY ? 1 : 2;
+}
+/* components in the current colour space, alpha last; a fresh context fills and strokes in DeviceGray */
+PCG_EXPORT void PCG(CGContextSetFillColor)(pcg_context_ref c, const pcg_float *comps) {
+    PCG_CALL();
+    if (c->gs->fsp == 2) PCG(CGContextSetRGBFillColor)(c, comps[0], comps[1], comps[2], comps[3]);
+    else PCG(CGContextSetGrayFillColor)(c, comps[0], comps[1]);
+}
+PCG_EXPORT void PCG(CGContextSetStrokeColor)(pcg_context_ref c, const pcg_float *comps) {
+    PCG_CALL();
+    if (c->gs->ssp == 2) PCG(CGContextSetRGBStrokeColor)(c, comps[0], comps[1], comps[2], comps[3]);
+    else PCG(CGContextSetGrayStrokeColor)(c, comps[0], comps[1]);
+}
+PCG_EXPORT void PCG(CGContextAddLines)(pcg_context_ref c, const pcg_point *pts, size_t n) { PCG_CALL(); PCG(CGPathAddLines)(cur_path(c), &c->gs->ctm, pts, n); }
+PCG_EXPORT void PCG(CGContextAddRects)(pcg_context_ref c, const pcg_rect *rs, size_t n) { PCG_CALL(); PCG(CGPathAddRects)(cur_path(c), &c->gs->ctm, rs, n); }
+PCG_EXPORT void PCG(CGContextAddArcToPoint)(pcg_context_ref c, pcg_float x1, pcg_float y1, pcg_float x2, pcg_float y2, pcg_float r) { PCG_CALL(); PCG(CGPathAddArcToPoint)(cur_path(c), &c->gs->ctm, x1, y1, x2, y2, r); }
+PCG_EXPORT void PCG(CGContextFlush)(pcg_context_ref c) { PCG_CALL(); (void)c; }
+PCG_EXPORT void PCG(CGContextSynchronize)(pcg_context_ref c) { PCG_CALL(); (void)c; }
+
+PCG_EXPORT void PCG(CGContextSetTextMatrix)(pcg_context_ref c, pcg_affine t) { PCG_CALL(); c->tm = t; c->tmset = true; }
+PCG_EXPORT pcg_affine PCG(CGContextGetTextMatrix)(pcg_context_ref c) { PCG_CALL(); return c->tmset ? c->tm : (pcg_affine){1, 0, 0, 1, 0, 0}; }
+PCG_EXPORT void PCG(CGContextSetTextPosition)(pcg_context_ref c, pcg_float x, pcg_float y) {
+    PCG_CALL(); if (!c->tmset) { c->tm = (pcg_affine){1, 0, 0, 1, 0, 0}; c->tmset = true; } c->tm.tx = x; c->tm.ty = y;
+}
+PCG_EXPORT pcg_point PCG(CGContextGetTextPosition)(pcg_context_ref c) { PCG_CALL(); return c->tmset ? (pcg_point){c->tm.tx, c->tm.ty} : (pcg_point){0, 0}; }
+PCG_EXPORT void PCG(CGContextSetTextDrawingMode)(pcg_context_ref c, int mode) { PCG_CALL(); c->tmode = mode; }
+PCG_EXPORT void PCG(CGContextSetCharacterSpacing)(pcg_context_ref c, pcg_float s) { PCG_CALL(); c->cspace = s; }
+PCG_EXPORT void PCG(CGContextSetFontSize)(pcg_context_ref c, pcg_float s) { PCG_CALL(); c->fsize = s; }

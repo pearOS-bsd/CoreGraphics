@@ -1330,6 +1330,71 @@ static void paths2(void) {
       } }
 }
 
+/* round 5: contexts: space conversion, colours by components, line helpers, text state */
+static void ctx2(void) {
+    const CGBitmapInfo bi = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    char t[96];
+    CGAffineTransform ctms[4] = {{1, 0, 0, 1, 0, 0}, {2, 0, 0, 3, 5, 7}, {0.8, 0.6, -0.6, 0.8, 3, 4}, {-1, 0, 0, -1, 20, 30}};
+    for (int i = 0; i < 4; i++) {
+        CGContextRef c = mk(40, 30, 0, bi); CGContextConcatCTM(c, ctms[i]);
+        sprintf(t, "x2.ctm%d", i); { CGAffineTransform m = CGContextGetCTM(c); printf("%s %a %a %a %a %a %a\n", t, m.a, m.b, m.c, m.d, m.tx, m.ty); }
+        { CGAffineTransform m = CGContextGetUserSpaceToDeviceSpaceTransform(c); printf("x2.u2d%d %a %a %a %a %a %a\n", i, m.a, m.b, m.c, m.d, m.tx, m.ty); }
+        sprintf(t, "x2.pd%d", i); pp(t, CGContextConvertPointToDeviceSpace(c, CGPointMake(3, 4)));
+        sprintf(t, "x2.pu%d", i); pp(t, CGContextConvertPointToUserSpace(c, CGPointMake(3, 4)));
+        sprintf(t, "x2.sd%d", i); { CGSize s = CGContextConvertSizeToDeviceSpace(c, CGSizeMake(3, -4)); printf("%s %a %a\n", t, s.width, s.height); }
+        sprintf(t, "x2.su%d", i); { CGSize s = CGContextConvertSizeToUserSpace(c, CGSizeMake(3, -4)); printf("%s %a %a\n", t, s.width, s.height); }
+        sprintf(t, "x2.rd%d", i); pr(t, CGContextConvertRectToDeviceSpace(c, CGRectMake(1, 2, 3, 4)));
+        sprintf(t, "x2.ru%d", i); pr(t, CGContextConvertRectToUserSpace(c, CGRectMake(1, 2, 3, 4)));
+        CGContextRelease(c);
+    }
+    /* colours by components */
+    {   CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB(), gray = CGColorSpaceCreateDeviceGray();
+        CGFloat c3[4] = {0.9, 0.2, 0.4, 0.75}, c1[2] = {0.6, 0.5};
+        for (int k = 0; k < 8; k++) {
+            CGContextRef c = mk(8, 4, 0, bi);
+            switch (k) {
+            case 0: CGContextSetFillColor(c, c1); break;                         /* default space: gray */
+            case 1: CGContextSetFillColor(c, c3); break;                         /* default space with 3 components: gray from the first */
+            case 2: CGContextSetFillColorSpace(c, rgb); CGContextSetFillColor(c, c3); break;
+            case 3: CGContextSetFillColorSpace(c, rgb); break;                   /* initial colour of the space */
+            case 4: CGContextSetFillColorSpace(c, gray); break;
+            case 5: CGContextSetRGBFillColor(c, 1, 0, 0, 1); CGContextSetFillColor(c, c3); break;
+            case 6: CGContextSetStrokeColorSpace(c, rgb); CGContextSetStrokeColor(c, c3); CGContextSetLineWidth(c, 4); CGContextMoveToPoint(c, 0, 2); CGContextAddLineToPoint(c, 8, 2); CGContextStrokePath(c); break;
+            case 7: CGContextSetGrayFillColor(c, 0.3, 1); CGContextSetFillColor(c, c1); break;
+            }
+            if (k != 6) CGContextFillRect(c, CGRectMake(0, 0, 8, 4));
+            sprintf(t, "x2.col%d", k); dump(t, c); CGContextRelease(c);
+        }
+        CGColorSpaceRelease(rgb); CGColorSpaceRelease(gray);
+    }
+    /* line helpers: path state after AddLines, AddRects, AddArcToPoint; strokes of them */
+    {   CGContextRef c = mk(40, 30, 0, bi);
+        CGPoint pts[4] = {{2, 2}, {30, 3}, {35, 25}, {5, 20}}; CGRect rs[2] = {{{4, 4}, {10, 8}}, {{20, 10}, {12, 15}}};
+        CGContextAddLines(c, pts, 4); pr("x2.lines.bbox", CGContextGetPathBoundingBox(c)); pp("x2.lines.cur", CGContextGetPathCurrentPoint(c));
+        CGContextAddRects(c, rs, 2); pr("x2.rects.bbox", CGContextGetPathBoundingBox(c));
+        CGContextSetRGBFillColor(c, 0, 0, 1, 1); CGContextEOFillPath(c); dump("x2.lines.fill", c); CGContextRelease(c);
+        CGContextRef d = mk(40, 30, 0, bi); CGContextSetRGBStrokeColor(d, 1, 0, 0, 1); CGContextSetLineWidth(d, 3);
+        CGContextMoveToPoint(d, 3, 3); CGContextAddArcToPoint(d, 30, 3, 30, 25, 8); CGContextAddLineToPoint(d, 30, 28);
+        pr("x2.a2p.bbox", CGContextGetPathBoundingBox(d)); pp("x2.a2p.cur", CGContextGetPathCurrentPoint(d));
+        CGContextStrokePath(d); dump("x2.a2p.stroke", d); CGContextRelease(d); }
+    /* flush and synchronize change nothing */
+    {   CGContextRef c = mk(8, 4, 0, bi); CGContextSetRGBFillColor(c, 1, 0.5, 0, 1); CGContextFillRect(c, CGRectMake(1, 1, 5, 2)); CGContextFlush(c); CGContextSynchronize(c); dump("x2.flush", c); CGContextRelease(c); }
+    /* text state */
+    {   CGContextRef c = mk(8, 4, 0, bi);
+        { CGAffineTransform m = CGContextGetTextMatrix(c); printf("x2.tm.init %a %a %a %a %a %a\n", m.a, m.b, m.c, m.d, m.tx, m.ty); }
+        pp("x2.tp.init", CGContextGetTextPosition(c));
+        CGContextSetTextPosition(c, 3.5, -2); pp("x2.tp.set", CGContextGetTextPosition(c));
+        { CGAffineTransform m = CGContextGetTextMatrix(c); printf("x2.tm.afterpos %a %a %a %a %a %a\n", m.a, m.b, m.c, m.d, m.tx, m.ty); }
+        CGContextSetTextMatrix(c, CGAffineTransformMake(2, 1, 0, 3, 10, 20)); pp("x2.tp.afterm", CGContextGetTextPosition(c));
+        CGContextSetTextPosition(c, 1, 2);
+        { CGAffineTransform m = CGContextGetTextMatrix(c); printf("x2.tm.pos2 %a %a %a %a %a %a\n", m.a, m.b, m.c, m.d, m.tx, m.ty); }
+        CGContextSaveGState(c); CGContextSetTextPosition(c, 50, 60); CGContextSetTextMatrix(c, CGAffineTransformMake(5, 0, 0, 5, 7, 8)); CGContextRestoreGState(c);
+        { CGAffineTransform m = CGContextGetTextMatrix(c); printf("x2.tm.restored %a %a %a %a %a %a\n", m.a, m.b, m.c, m.d, m.tx, m.ty); }
+        CGContextTranslateCTM(c, 5, 5); CGContextScaleCTM(c, 2, 2); pp("x2.tp.ctm", CGContextGetTextPosition(c));
+        CGContextSetTextDrawingMode(c, 1); CGContextSetCharacterSpacing(c, 2); CGContextSetFontSize(c, 14);
+        CGContextRelease(c); }
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1351,6 +1416,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "gradprobe6")) gradprobe6();
     if (all || !strcmp(which, "gradprobe7")) gradprobe7();
     if (all || !strcmp(which, "paths2")) paths2();
+    if (all || !strcmp(which, "ctx2")) ctx2();
     if (all || !strcmp(which, "ditherprobe3")) ditherprobe3();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
