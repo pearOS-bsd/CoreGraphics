@@ -143,18 +143,19 @@ PCG_EXPORT void PCG(CGPathAddArc)(pcg_path_ref p, const pcg_affine *m, pcg_float
     pcg_point st = {x + r * cos(a0), y + r * sin(a0)};
     if (p->hascur) PCG(CGPathAddLineToPoint)(p, m, st.x, st.y); else PCG(CGPathMoveToPoint)(p, m, st.x, st.y);
     if (sweep == 0) return;
+    /* Pieces of exactly a quarter turn from the start, the remainder last (measured: arcs of 4.28 and 2 radians end their
+     * first pieces at start + 90 degrees); a quarter piece uses Apple's constant and an exactly rotated unit vector. */
     int nseg = (int)ceil(fabs(sweep) / (M_PI / 2) - 1e-12);
     if (nseg < 1) nseg = 1;
-    pcg_float d = sweep / nseg, k = 4.0 / 3.0 * tan(d / 4);
-    bool quarter = fabs(fabs(d) - M_PI / 2) < 1e-12; /* quarter turns: rotate the unit vector exactly, no trig noise */
-    if (quarter) k = 0.5522847498 * (d < 0 ? -1 : 1); /* Apple's constant for a quarter turn */
+    pcg_float sgn = sweep < 0 ? -1 : 1, left = fabs(sweep), done = 0;
     pcg_float c0 = cos(a0), s0 = sin(a0);
     for (int i = 0; i < nseg; i++) {
-        pcg_float c1, s1;
-        if (quarter) { if (d > 0) { c1 = -s0; s1 = c0; } else { c1 = s0; s1 = -c0; } }
-        else { pcg_float e = i == nseg - 1 ? a1 : a0 + (i + 1) * d; c1 = cos(e); s1 = sin(e); }
+        pcg_float dd = left > M_PI / 2 + 1e-12 ? M_PI / 2 : left, c1, s1, k;
+        bool quarter = fabs(dd - M_PI / 2) < 1e-12;
+        if (quarter) { k = 0.5522847498 * sgn; if (sgn > 0) { c1 = -s0; s1 = c0; } else { c1 = s0; s1 = -c0; } }
+        else { k = 4.0 / 3.0 * tan(sgn * dd / 4); /* exact for untransformed arcs; transformed small arcs differ by about 1e-12 (open) */ pcg_float e = i == nseg - 1 ? a1 : a0 + sgn * (done + dd); c1 = cos(e); s1 = sin(e); }
         PCG(CGPathAddCurveToPoint)(p, m, x + r * (c0 - k * s0), y + r * (s0 + k * c0), x + r * (c1 + k * s1), y + r * (s1 - k * c1), x + r * c1, y + r * s1);
-        c0 = c1; s0 = s1;
+        c0 = c1; s0 = s1; left -= dd; done += dd;
     }
 }
 PCG_EXPORT void PCG(CGPathAddPath)(pcg_path_ref p, const pcg_affine *m, pcg_path_ref s) {
