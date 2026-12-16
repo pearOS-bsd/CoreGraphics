@@ -707,7 +707,11 @@ static const unsigned short dither16[16][16] = {
      55, 231,  25,  83, 170, 128, 193, 220, 164,  81, 187,  95, 243, 117, 175, 147,
     125,  97, 179,  41, 237,  49,  92,  36,  67, 213,  15, 131,  57, 229,  71,  21
 };
-static float dither_add(long x, long y) { return ((float)dither16[y & 15][x & 15] - 0.5f) / 256.0f; }
+/* A vertical axis (device dx == 0) reads a different column of the matrix: measured (ditherprobe3) as the column
+ * index popcount(x) + (x >= 8) for x = 0..15, i.e. only the first six columns are used. Reversed and diagonal axes use the table above. */
+static const unsigned char dither_vcol[16] = {0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 4, 3, 4, 4, 5};
+static int dither_vert;
+static float dither_add(long x, long y) { return ((float)dither16[y & 15][dither_vert ? dither_vcol[x & 15] : (x & 15)] - 0.5f) / 256.0f; }
 /* colour of the gradient at t in [0,1]: piecewise linear between stops (float), out = r g b a (premultiplied later) */
 static void grad_color(const struct pcg_gradient *g, double t, double *out) {
     int nc = g->ncomp + 1; size_t n = g->n, i = 0;
@@ -740,6 +744,7 @@ PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient
     /* Apple samples the gradient from a lookup table of K cells along the axis (K = 16 * ceil((device length + 2) / 16) - 2,
      * measured for lengths 3..4000): the colour of a pixel is the colour at the centre of its cell; outside the axis it is the end colour */
     pcg_point ds = PCG(CGPointApplyAffineTransform)(start, c->gs->ctm), de = PCG(CGPointApplyAffineTransform)(end, c->gs->ctm);
+    dither_vert = ds.x == de.x && ds.y != de.y;
     double ldev = sqrt((de.x - ds.x) * (de.x - ds.x) + (de.y - ds.y) * (de.y - ds.y)), K = 16 * ceil((ldev + 2) / 16) - 2;
     for (long y = 0; y < (long)c->h; y++) for (long x = 0; x < (long)c->w; x++) {
         pcg_point p = PCG(CGPointApplyAffineTransform)((pcg_point){x + 0.5, y + 0.5}, inv);
