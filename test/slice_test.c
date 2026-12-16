@@ -1072,6 +1072,31 @@ static void gradprobe(void) {
     CGColorSpaceRelease(rgb); CGColorSpaceRelease(gry);
 }
 
+/* dither matrix probe: a constant-colour gradient whose value sits between two byte values, in 32 fractional steps;
+ * the pixels that round up show the threshold of each pixel of the (16 x 16 ?) pattern; three channels with different bases */
+static void ditherprobe(void) {
+    const CGBitmapInfo bi = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    for (int j = 0; j < 32; j++) {
+        double f = (j + 0.5) / 32;
+        CGFloat comp[] = {(100 + f) / 255, (60 + f) / 255, (200 + f) / 255, 1, (100 + f) / 255, (60 + f) / 255, (200 + f) / 255, 1};
+        CGGradientRef g = CGGradientCreateWithColorComponents(rgb, comp, NULL, 2);
+        CGContextRef c = mk(16, 32, 0, bi);
+        CGContextDrawLinearGradient(c, g, CGPointMake(0, 0), CGPointMake(16, 0), 3);
+        char tag[64]; sprintf(tag, "dp.j%d", j); dump(tag, c);
+        CGGradientRelease(g); CGContextRelease(c);
+    }
+    /* the same at a translated origin: does the pattern follow the device pixel or the gradient origin? */
+    {
+        double f = 0.5; CGFloat comp[] = {(100 + f) / 255, (100 + f) / 255, (100 + f) / 255, 1, (100 + f) / 255, (100 + f) / 255, (100 + f) / 255, 1};
+        CGGradientRef g = CGGradientCreateWithColorComponents(rgb, comp, NULL, 2);
+        CGContextRef c = mk(16, 8, 0, bi);
+        CGContextTranslateCTM(c, 3, 2); CGContextDrawLinearGradient(c, g, CGPointMake(-10, 0), CGPointMake(26, 0), 3);
+        dump("dp.translated", c); CGGradientRelease(g); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(rgb);
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1085,6 +1110,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "clips")) clips();
     if (all || !strcmp(which, "gradients")) gradients();
     if (all || !strcmp(which, "gradprobe")) gradprobe();
+    if (all || !strcmp(which, "ditherprobe")) ditherprobe();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
     fprintf(stderr, "OVERRIDE %s calls=%lu\n", calls ? "ours-loaded" : "apple-only", calls ? *calls : 0UL);
