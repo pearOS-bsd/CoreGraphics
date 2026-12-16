@@ -1051,6 +1051,27 @@ static void gradients(void) {
     CGColorSpaceRelease(rgb); CGColorSpaceRelease(gry);
 }
 
+static void gradprobe(void) {
+    const CGBitmapInfo bi = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB(), gry = CGColorSpaceCreateDeviceGray();
+    CGFloat bw[] = {0, 0, 0, 1, 1, 1, 1, 1}, half[] = {0.5, 0.5, 0.5, 1, 0.5, 0.5, 0.5, 1}, q[] = {0.25, 0.25, 0.25, 1, 0.25, 0.25, 0.25, 1};
+    CGFloat gw[] = {0, 1, 1, 1}, ro[] = {1, 0, 0, 1, 1, 0, 0, 0};
+    struct { const char *name; int w, h, gray; CGColorSpaceRef cs; const CGFloat *c; double sx, ex; int opt; int white; } P[] = {
+        {"p256", 256, 4, 0, rgb, bw, 0, 256, 0, 0}, {"p64", 64, 4, 0, rgb, bw, 0, 64, 0, 0}, {"p1000", 1000, 2, 0, rgb, bw, 0, 1000, 0, 0},
+        {"p256g", 256, 4, 1, gry, gw, 0, 256, 0, 0}, {"phalf", 64, 8, 0, rgb, half, 0, 64, 0, 0}, {"pq", 64, 8, 0, rgb, q, 0, 64, 0, 0},
+        {"p90", 100, 3, 0, rgb, bw, 10, 90, 3, 0}, {"palpha", 64, 4, 0, rgb, ro, 0, 64, 0, 1}, {"p256o", 256, 4, 0, rgb, bw, 0.5, 255.5, 3, 0},
+    };
+    for (size_t i = 0; i < sizeof P / sizeof *P; i++) {
+        CGGradientRef g = CGGradientCreateWithColorComponents(P[i].cs, P[i].c, NULL, 2);
+        CGContextRef c = mk(P[i].w, P[i].h, P[i].gray, P[i].gray ? 0 : bi);
+        if (P[i].white) { CGContextSetRGBFillColor(c, 1, 1, 1, 1); CGContextFillRect(c, CGRectMake(0, 0, P[i].w, P[i].h)); }
+        CGContextDrawLinearGradient(c, g, CGPointMake(P[i].sx, 1), CGPointMake(P[i].ex, 1), P[i].opt);
+        char tag[64]; sprintf(tag, "gp.%s", P[i].name); dump(tag, c);
+        CGGradientRelease(g); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(rgb); CGColorSpaceRelease(gry);
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1063,6 +1084,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "dashes")) dashes();
     if (all || !strcmp(which, "clips")) clips();
     if (all || !strcmp(which, "gradients")) gradients();
+    if (all || !strcmp(which, "gradprobe")) gradprobe();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
     fprintf(stderr, "OVERRIDE %s calls=%lu\n", calls ? "ours-loaded" : "apple-only", calls ? *calls : 0UL);
