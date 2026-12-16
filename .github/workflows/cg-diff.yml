@@ -8,7 +8,11 @@ on:
   workflow_dispatch:
 jobs:
   macos:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]   # arm64 (fused multiply-add) and x86_64 (what the Mac VM is)
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Inventory (SDK headers vs ours vs exports)
@@ -45,7 +49,7 @@ jobs:
         run: python3 tools/cmp.py apple.txt interposed.txt ${ULP:-0} 60 | tee cmp-interposed.txt
         continue-on-error: true
       - uses: actions/upload-artifact@v4
-        with: { name: cg-diff, path: '*.txt' }
+        with: { name: 'cg-diff-${{ matrix.os }}', path: '*.txt' }
   portable:
     runs-on: ubuntu-latest
     steps:
