@@ -1499,6 +1499,66 @@ static void events(void) {
     { CGEventRef x = CGEventCreateScrollWheelEvent2(NULL, 1, 2, 3, -5, 0); const void *d = CGEventCreateData(NULL, x); pb("ev.datas.len", (int)th_datalen(d)); if (d) hex("ev.datas", th_databytes(d), (size_t)th_datalen(d)); }
 #endif
 }
+#ifdef PCG_APPLE_TEST
+static int eval_calls;
+static void fn_eval3(void *info, const CGFloat *in, CGFloat *out) { (void)info; eval_calls++; out[0] = in[0]; out[1] = in[0] < 0.5 ? 2 * in[0] : 2 - 2 * in[0]; out[2] = 1 - in[0]; }
+#endif
+
+/* CGFunction and CGDataConsumer lifecycle, argument checks, type ids */
+static int fn_rel, dc_rel; static size_t dc_put;
+static void fn_eval(void *info, const CGFloat *in, CGFloat *out) { (void)info; out[0] = in[0]; out[1] = 1 - in[0]; out[2] = 0; out[3] = 1; }
+static void fn_release(void *info) { fn_rel += *(int *)info; }
+static size_t dc_putb(void *info, const void *b, size_t n) { (void)info; (void)b; dc_put += n; return n; }
+static void dc_release(void *info) { dc_rel += *(int *)info; }
+static void objs(void) {
+    CGFloat dom[2] = {0, 1}, rng[8] = {0, 1, 0, 1, 0, 1, 0, 1};
+    int tag1 = 1;
+    struct { const char *n; unsigned ver; int ev, rel; size_t din, dout; const CGFloat *d, *r; } F[] = {
+        {"ok", 0, 1, 1, 1, 4, dom, rng}, {"ver1", 1, 1, 1, 1, 4, dom, rng}, {"noeval", 0, 0, 1, 1, 4, dom, rng}, {"norel", 0, 1, 0, 1, 4, dom, rng},
+        {"din0", 0, 1, 1, 0, 4, NULL, rng}, {"dout0", 0, 1, 1, 1, 0, dom, rng}, {"nodomain", 0, 1, 1, 1, 4, NULL, rng}, {"norange", 0, 1, 1, 1, 4, dom, NULL},
+        {"din2", 0, 1, 1, 2, 4, dom, rng},
+    };
+    for (size_t i = 0; i < sizeof F / sizeof *F; i++) {
+        CGFunctionCallbacks cb = {F[i].ver, F[i].ev ? fn_eval : NULL, F[i].rel ? fn_release : NULL};
+        fn_rel = 0; CGFunctionRef f = CGFunctionCreate(&tag1, F[i].din, F[i].d, F[i].dout, F[i].r, &cb);
+        char t[64]; sprintf(t, "obj.fn.%s", F[i].n); pb(t, f != NULL);
+        if (f) { sprintf(t, "obj.fn.%s.typeid", F[i].n); pb(t, th_have_cf() ? th_typeid(f) == CGFunctionGetTypeID() : 1);
+                 sprintf(t, "obj.fn.%s.retain", F[i].n); CGFunctionRetain(f); pb(t, th_have_cf() ? (int)th_retaincount(f) : 2);
+                 CGFunctionRelease(f); sprintf(t, "obj.fn.%s.norel1", F[i].n); pb(t, fn_rel); CGFunctionRelease(f); sprintf(t, "obj.fn.%s.rel", F[i].n); pb(t, fn_rel); }
+    }
+    pb("obj.fn.nullcb", CGFunctionCreate(&tag1, 1, dom, 4, rng, NULL) != NULL);
+    int tag2 = 5;
+    struct { const char *n; int put, rel; } C[] = {{"ok", 1, 1}, {"noput", 0, 1}, {"norel", 1, 0}, {"none", 0, 0}};
+    for (size_t i = 0; i < sizeof C / sizeof *C; i++) {
+        CGDataConsumerCallbacks cb = {C[i].put ? dc_putb : NULL, C[i].rel ? dc_release : NULL};
+        dc_rel = 0; CGDataConsumerRef c = CGDataConsumerCreate(&tag2, &cb);
+        char t[64]; sprintf(t, "obj.dc.%s", C[i].n); pb(t, c != NULL);
+        if (c) { sprintf(t, "obj.dc.%s.typeid", C[i].n); pb(t, th_have_cf() ? th_typeid(c) == CGDataConsumerGetTypeID() : 1);
+                 CGDataConsumerRetain(c); CGDataConsumerRelease(c); sprintf(t, "obj.dc.%s.norel1", C[i].n); pb(t, dc_rel); CGDataConsumerRelease(c); sprintf(t, "obj.dc.%s.rel", C[i].n); pb(t, dc_rel); }
+    }
+    pb("obj.dc.nullcb", CGDataConsumerCreate(&tag2, NULL) != NULL);
+    pb("obj.typeids.differ", CGFunctionGetTypeID() != CGDataConsumerGetTypeID());
+    (void)dc_put;
+#ifdef PCG_APPLE_TEST
+    /* Apple only for now: shadings (axial and radial) through a function, to learn the sampling before ours draws them */
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGFloat dom1[2] = {0, 1}, rng3[6] = {0, 1, 0, 1, 0, 1};
+    struct { const char *n; int radial; double x0, y0, r0, x1, y1, r1; int es, ee; } S[] = {
+        {"ax", 0, 8, 8, 0, 56, 8, 0, 0, 0}, {"axe", 0, 8, 8, 0, 56, 8, 0, 1, 1}, {"axd", 0, 8, 8, 0, 40, 40, 0, 1, 0}, {"rad", 1, 32, 32, 0, 32, 32, 24, 0, 0},
+        {"rade", 1, 32, 32, 4, 32, 32, 20, 1, 1}, {"cone", 1, 20, 32, 2, 44, 32, 10, 1, 1},
+    };
+    for (size_t i = 0; i < sizeof S / sizeof *S; i++) {
+        CGFunctionCallbacks cb = {0, fn_eval3, NULL};
+        CGFunctionRef f = CGFunctionCreate(NULL, 1, dom1, 3, rng3, &cb);
+        CGShadingRef sh = S[i].radial ? CGShadingCreateRadial(rgb, CGPointMake(S[i].x0, S[i].y0), S[i].r0, CGPointMake(S[i].x1, S[i].y1), S[i].r1, f, S[i].es, S[i].ee)
+                                      : CGShadingCreateAxial(rgb, CGPointMake(S[i].x0, S[i].y0), CGPointMake(S[i].x1, S[i].y1), f, S[i].es, S[i].ee);
+        CGContextRef c = mk(64, 64, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        eval_calls = 0; CGContextDrawShading(c, sh); char t[64]; sprintf(t, "shade.%s", S[i].n); dump(t, c);
+        sprintf(t, "shade.%s.evalcalls", S[i].n); pb(t, eval_calls);
+        CGContextRelease(c); CGShadingRelease(sh); CGFunctionRelease(f);
+    }
+#endif
+}
 
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
@@ -1523,6 +1583,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "paths2")) paths2();
     if (all || !strcmp(which, "ctx2")) ctx2();
     if (all || !strcmp(which, "ditherprobe3")) ditherprobe3();
+    if (all || !strcmp(which, "objs")) objs();
     if (!strcmp(which, "events")) events(); /* not in "all": the CI runs it on its own, a crash there must not lose the rest */
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");

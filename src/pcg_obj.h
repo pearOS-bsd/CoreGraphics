@@ -28,7 +28,7 @@ extern CFTypeRef pcg_cf_create(CFAllocatorRef, CFTypeID, CFIndex, unsigned char 
 #define PCG_OBJ_HEAD struct { int rc; int cls; } base;
 #endif
 
-enum { PCG_CLS_CONTEXT, PCG_CLS_COLORSPACE, PCG_CLS_COLOR, PCG_CLS_PATH, PCG_CLS_IMAGE, PCG_CLS_PROVIDER, PCG_CLS_GRADIENT, PCG_CLS_EVENT, PCG_CLS_EVENTSOURCE, PCG_CLS_COUNT };
+enum { PCG_CLS_CONTEXT, PCG_CLS_COLORSPACE, PCG_CLS_COLOR, PCG_CLS_PATH, PCG_CLS_IMAGE, PCG_CLS_PROVIDER, PCG_CLS_GRADIENT, PCG_CLS_EVENT, PCG_CLS_EVENTSOURCE, PCG_CLS_FUNCTION, PCG_CLS_CONSUMER, PCG_CLS_COUNT };
 /* allocate a zeroed object of `size` bytes (head included) of class `cls`, retain count 1 */
 void *pcg_obj_new(int cls, size_t size);
 void *pcg_obj_retain(void *o);
