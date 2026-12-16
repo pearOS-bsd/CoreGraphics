@@ -686,6 +686,28 @@ PCG_EXPORT void PCG(CGContextSetStrokeColorWithColor)(pcg_context_ref c, pcg_col
 }
 
 /* ---- gradients ---- */
+/* Apple dithers gradient pixels with a fixed 16 x 16 threshold matrix (a permutation of 1..256), read off 256 fractional
+ * steps of a constant colour (test ditherprobe2; the same for all channels, indexed by device pixel x & 15, row & 15).
+ * The byte is floor(value * 255 + (rank - 0.5) / 256). */
+static const unsigned char dither16[16][16] = {
+    245, 189,  17, 151, 108, 200, 157, 244, 119, 177,  47, 155, 203,   8, 137, 217,
+    159,  65, 133, 250, 218,  73,  28, 136,   4,  99, 238, 111,  39, 181, 105,  79,
+     43, 207,  93,  52,   6, 185, 113, 230, 206,  54, 145, 221,  85, 255, 197,  29,
+    115, 173, 227, 122, 165,  80,  62, 172,  32, 192,  75,  23, 169,  61, 149, 235,
+    140,  14, 100, 198,  22, 143, 254, 126,  89, 160, 249, 129, 211, 121,  12,  91,
+     70, 248,  37, 152, 239,  46, 210,   9, 232, 102,  18,  66, 178,  34, 225, 186,
+    202, 162, 214,  58,  86, 180, 110, 188,  42, 150, 199,  94, 240, 107, 156,  48,
+     20,  76, 118,   2, 135, 224,  68, 138,  78, 216,  50, 166,   5,  82, 252, 132,
+     98, 176, 236, 190, 106,  26, 168, 242,  13, 120, 228, 114, 144, 194,  56, 219,
+     30, 146,  63,  38, 204, 256,  53, 154,  33, 182,  60,  24, 208,  40, 127, 183,
+     90, 241, 123, 161,  84, 130, 212,  96, 196, 134,  88, 246, 171,  72, 233,  16,
+    205,  45, 222,  11, 184,  31,  74, 112, 234,   1, 158, 104,  10, 139, 109, 153,
+    167, 103,  69, 116, 247, 148, 226, 174,  44,  64, 201, 223,  77, 191,  51, 253,
+      3, 195, 141, 209,  59,   7, 101,  19, 142, 251, 124,  27, 163,  35, 215,  87,
+     55, 231,  25,  83, 170, 128, 193, 220, 164,  81, 187,  95, 243, 117, 175, 147,
+    125,  97, 179,  41, 237,  49,  92,  36,  67, 213,  15, 131,  57, 229,  71,  21
+};
+static float dither_add(long x, long y) { return ((float)dither16[y & 15][x & 15] - 0.5f) / 256.0f; }
 /* colour of the gradient at t in [0,1]: piecewise linear between stops (float), out = r g b a (premultiplied later) */
 static void grad_color(const struct pcg_gradient *g, double t, double *out) {
     int nc = g->ncomp + 1; size_t n = g->n, i = 0;
@@ -706,7 +728,8 @@ static void grad_pixel(struct pcg_context *c, const struct pcg_gradient *g, doub
     s.A = a; s.blend = c->gs->blend;
     if (nc == 1) { s.col[0] = s.col[1] = s.col[2] = (float)v[0]; } else { s.col[0] = (float)v[0]; s.col[1] = (float)v[1]; s.col[2] = (float)v[2]; }
     if (c->model == CS_GRAY && nc != 1) s.col[0] = to_gray((pcg_float[]){v[0], v[1], v[2]});
-    s.fa = rnd32(s.A * 255.0f); s.fr = rnd32((s.col[0] * s.A) * 255.0f); s.fg = rnd32((s.col[1] * s.A) * 255.0f); s.fb = rnd32((s.col[2] * s.A) * 255.0f);
+    float d = dither_add(x, y);
+    s.fa = (unsigned)(s.A * 255.0f + d); s.fr = (unsigned)((s.col[0] * s.A) * 255.0f + d); s.fg = (unsigned)((s.col[1] * s.A) * 255.0f + d); s.fb = (unsigned)((s.col[2] * s.A) * 255.0f + d);
     blend_px(c, (uint8_t *)c->data + (size_t)y * c->bpr + (size_t)x * c->bpp, &s, cc, clipf(c, x, y));
 }
 PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient_ref g, pcg_point start, pcg_point end, unsigned options) {

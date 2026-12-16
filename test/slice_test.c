@@ -1112,6 +1112,27 @@ static void ditherprobe2(void) {
     CGColorSpaceRelease(rgb);
 }
 
+/* slow ramps: one byte level over the whole width, so the dither pattern of 16 rows reads g(x) to 1/16 */
+static void gradprobe3(void) {
+    const CGBitmapInfo bi = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    struct { const char *n; int w; double sx, ex; double c0, c1; int vert; } P[] = {
+        {"slow256", 256, 0, 256, 100, 101, 0}, {"slow64", 64, 0, 64, 100, 101, 0}, {"slow256b", 256, 0, 256, 100.5, 101.5, 0}, {"slow256o", 256, 64, 192, 100, 101, 0},
+        {"slow256v", 256, 0, 256, 100, 101, 1}, {"slow17", 17, 0, 17, 100, 101, 0},
+    };
+    for (size_t i = 0; i < sizeof P / sizeof *P; i++) {
+        CGFloat comp[] = {P[i].c0 / 255, P[i].c0 / 255, P[i].c0 / 255, 1, P[i].c1 / 255, P[i].c1 / 255, P[i].c1 / 255, 1};
+        CGGradientRef g = CGGradientCreateWithColorComponents(rgb, comp, NULL, 2);
+        int w = P[i].vert ? 16 : P[i].w, h = P[i].vert ? P[i].w : 16;
+        CGContextRef c = mk(w, h, 0, bi);
+        if (P[i].vert) CGContextDrawLinearGradient(c, g, CGPointMake(0, P[i].sx), CGPointMake(0, P[i].ex), 3);
+        else CGContextDrawLinearGradient(c, g, CGPointMake(P[i].sx, 0), CGPointMake(P[i].ex, 0), 3);
+        char tag[64]; sprintf(tag, "gs.%s", P[i].n); dump(tag, c);
+        CGGradientRelease(g); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(rgb);
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1127,6 +1148,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "gradprobe")) gradprobe();
     if (all || !strcmp(which, "ditherprobe")) ditherprobe();
     if (all || !strcmp(which, "ditherprobe2")) ditherprobe2();
+    if (all || !strcmp(which, "gradprobe3")) gradprobe3();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
     fprintf(stderr, "OVERRIDE %s calls=%lu\n", calls ? "ours-loaded" : "apple-only", calls ? *calls : 0UL);

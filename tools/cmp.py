@@ -12,7 +12,7 @@ def parse(path):
 def ulps(a, b):
     try:
         x, y = float.fromhex(a), float.fromhex(b)
-    except ValueError:
+    except (ValueError, OverflowError):
         return None
     if x == y or (x != x and y != y): return 0
     ix = struct.unpack("<q", struct.pack("<d", x))[0]; iy = struct.unpack("<q", struct.pack("<d", y))[0]
@@ -25,7 +25,7 @@ def near(a, b, eps):
     for p, q in zip(fa, fb):
         if p == q: continue
         try: x, y = float.fromhex(p), float.fromhex(q)
-        except ValueError: return False
+        except (ValueError, OverflowError): return False
         if abs(x - y) > eps * max(1.0, abs(x), abs(y)): return False
     return True
 def same(a, b, tol):
