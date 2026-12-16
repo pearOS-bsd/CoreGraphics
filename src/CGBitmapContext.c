@@ -711,7 +711,8 @@ static const unsigned short dither16[16][16] = {
  * index popcount(x) + (x >= 8) for x = 0..15, i.e. only the first six columns are used. Reversed and diagonal axes use the table above. */
 static const unsigned char dither_vcol[16] = {0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 4, 3, 4, 4, 5};
 static int dither_vert;
-static float dither_add(long x, long y) { return ((float)dither16[y & 15][dither_vert ? dither_vcol[x & 15] : (x & 15)] - 0.5f) / 256.0f; }
+static long dither_ox, dither_oy; /* matrix origin: the corner of the painted region (see CGContextDrawLinearGradient) */
+static float dither_add(long x, long y) { x -= dither_ox; y -= dither_oy; return ((float)dither16[y & 15][dither_vert ? dither_vcol[x & 15] : (x & 15)] - 0.5f) / 256.0f; }
 /* colour of the gradient at t in [0,1]: piecewise linear between stops (float), out = r g b a (premultiplied later) */
 static void grad_color(const struct pcg_gradient *g, double t, double *out) {
     int nc = g->ncomp + 1; size_t n = g->n, i = 0;
@@ -733,7 +734,10 @@ static void grad_pixel(struct pcg_context *c, const struct pcg_gradient *g, doub
     if (nc == 1) { s.col[0] = s.col[1] = s.col[2] = (float)v[0]; } else { s.col[0] = (float)v[0]; s.col[1] = (float)v[1]; s.col[2] = (float)v[2]; }
     if (c->model == CS_GRAY && nc != 1) s.col[0] = to_gray((pcg_float[]){v[0], v[1], v[2]});
     float d = dither_add(x, y);
-    s.fa = (unsigned)(s.A * 255.0f + d); s.fr = (unsigned)((s.col[0] * s.A) * 255.0f + d); s.fg = (unsigned)((s.col[1] * s.A) * 255.0f + d); s.fb = (unsigned)((s.col[2] * s.A) * 255.0f + d);
+    /* dither with the gradient's own alpha, then scale by the context alpha with rounding (measured: grad.clipctm) */
+    float a0 = (float)v[nc], ca = (float)c->gs->alpha;
+    s.fa = (unsigned)(a0 * 255.0f + d); s.fr = (unsigned)((s.col[0] * a0) * 255.0f + d); s.fg = (unsigned)((s.col[1] * a0) * 255.0f + d); s.fb = (unsigned)((s.col[2] * a0) * 255.0f + d);
+    if (ca != 1.0f) { s.fa = rnd32((float)s.fa * ca); s.fr = rnd32((float)s.fr * ca); s.fg = rnd32((float)s.fg * ca); s.fb = rnd32((float)s.fb * ca); }
     blend_px(c, (uint8_t *)c->data + (size_t)y * c->bpr + (size_t)x * c->bpp, &s, cc, clipf(c, x, y));
 }
 PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient_ref g, pcg_point start, pcg_point end, unsigned options) {
@@ -745,6 +749,38 @@ PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient
      * measured for lengths 3..4000): the colour of a pixel is the colour at the centre of its cell; outside the axis it is the end colour */
     pcg_point ds = PCG(CGPointApplyAffineTransform)(start, c->gs->ctm), de = PCG(CGPointApplyAffineTransform)(end, c->gs->ctm);
     dither_vert = ds.x == de.x && ds.y != de.y;
+    /* The dither matrix starts at the top left corner of the region the gradient paints: the context rectangle cut by the
+     * half planes at the start and end of the axis (when they are not extended). Measured on a diagonal axis: shifted by one pixel. */
+    {
+        double bx0 = 0, by0 = 0, bx1 = (double)c->w, by1 = (double)c->h;
+        if (!PCG(CGRectIsNull)(c->gs->box)) {
+            pcg_rect b = c->gs->box;
+            if (b.origin.x > bx0) bx0 = b.origin.x;
+            if (b.origin.y > by0) by0 = b.origin.y;
+            if (b.origin.x + b.size.width < bx1) bx1 = b.origin.x + b.size.width;
+            if (b.origin.y + b.size.height < by1) by1 = b.origin.y + b.size.height;
+        }
+        double px[16] = {bx0, bx1, bx1, bx0}, py[16] = {by0, by0, by1, by1}, qx[16], qy[16];
+        int n = 4;
+        double ax = de.x - ds.x, ay = de.y - ds.y;
+        for (int side = 0; side < 2; side++) {
+            if (options & (side ? 2 : 1)) continue;
+            double ox = side ? de.x : ds.x, oy = side ? de.y : ds.y, sg = side ? -1 : 1; /* keep sg*((p - o) . a) >= 0 */
+            int m = 0;
+            for (int i = 0; i < n; i++) {
+                int j = (i + 1) % n;
+                double di = sg * ((px[i] - ox) * ax + (py[i] - oy) * ay), dj = sg * ((px[j] - ox) * ax + (py[j] - oy) * ay);
+                if (di >= 0) { qx[m] = px[i]; qy[m++] = py[i]; }
+                if ((di >= 0) != (dj >= 0)) { double u = di / (di - dj); qx[m] = px[i] + (px[j] - px[i]) * u; qy[m++] = py[i] + (py[j] - py[i]) * u; }
+            }
+            for (int i = 0; i < m; i++) { px[i] = qx[i]; py[i] = qy[i]; }
+            n = m;
+            if (!n) break;
+        }
+        double mx = 1e300, my = 1e300;
+        for (int i = 0; i < n; i++) { if (px[i] < mx) mx = px[i]; if (py[i] < my) my = py[i]; }
+        dither_ox = n ? (long)floor(mx + 1e-9) : 0; dither_oy = n ? (long)floor(my + 1e-9) : 0;
+    }
     double ldev = sqrt((de.x - ds.x) * (de.x - ds.x) + (de.y - ds.y) * (de.y - ds.y)), K = 16 * ceil((ldev + 2) / 16) - 2;
     for (long y = 0; y < (long)c->h; y++) for (long x = 0; x < (long)c->w; x++) {
         pcg_point p = PCG(CGPointApplyAffineTransform)((pcg_point){x + 0.5, y + 0.5}, inv);
