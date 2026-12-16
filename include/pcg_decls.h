@@ -191,6 +191,13 @@ PCG_EXPORT pcg_rect PCG(CGPathGetBoundingBox)(pcg_path_ref p);
 PCG_EXPORT pcg_rect PCG(CGPathGetPathBoundingBox)(pcg_path_ref p);
 PCG_EXPORT void PCG(CGPathApply)(pcg_path_ref p, void *info, pcg_path_applier fn);
 PCG_EXPORT bool PCG(CGPathEqualToPath)(pcg_path_ref a, pcg_path_ref b);
+PCG_EXPORT void PCG(CGPathAddRects)(pcg_path_ref p, const pcg_affine *m, const pcg_rect *rs, size_t n);
+PCG_EXPORT void PCG(CGPathAddRelativeArc)(pcg_path_ref p, const pcg_affine *m, pcg_float x, pcg_float y, pcg_float r, pcg_float start, pcg_float delta);
+PCG_EXPORT void PCG(CGPathAddArcToPoint)(pcg_path_ref p, const pcg_affine *m, pcg_float x1, pcg_float y1, pcg_float x2, pcg_float y2, pcg_float radius);
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByTransformingPath)(pcg_path_ref s, const pcg_affine *m);
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateMutableCopyByTransformingPath)(pcg_path_ref s, const pcg_affine *m);
+PCG_EXPORT bool PCG(CGPathContainsPoint)(pcg_path_ref p, const pcg_affine *m, pcg_point pt, bool eo);
+PCG_EXPORT bool PCG(CGPathIsRect)(pcg_path_ref p, pcg_rect *rect);
 extern const pcg_point PCG(CGPointZero); extern const pcg_size PCG(CGSizeZero); extern const pcg_rect PCG(CGRectZero);
 extern const pcg_rect PCG(CGRectNull); extern const pcg_rect PCG(CGRectInfinite); extern const pcg_affine PCG(CGAffineTransformIdentity);
 #endif

@@ -249,3 +249,108 @@ static bool path_eq(const void *a, const void *b) {
     return true;
 }
 PCG_EXPORT bool PCG(CGPathEqualToPath)(pcg_path_ref a, pcg_path_ref b) { PCG_CALL(); return path_eq(a, b); }
+
+/* ---- round 5: arcs to a point, relative arcs, many rects, transforming copies, rect test, point containment ---- */
+PCG_EXPORT void PCG(CGPathAddRects)(pcg_path_ref p, const pcg_affine *m, const pcg_rect *rs, size_t n) {
+    PCG_CALL();
+    for (size_t i = 0; i < n; i++) PCG(CGPathAddRect)(p, m, rs[i]);
+}
+PCG_EXPORT void PCG(CGPathAddRelativeArc)(pcg_path_ref p, const pcg_affine *m, pcg_float x, pcg_float y, pcg_float r, pcg_float start, pcg_float delta) {
+    PCG_CALL();
+    /* Apple: a clockwise-negative delta; the arc from start to start + delta, counter-clockwise for a positive delta */
+    PCG(CGPathAddArc)(p, m, x, y, r, start, start + delta, delta < 0);
+}
+PCG_EXPORT void PCG(CGPathAddArcToPoint)(pcg_path_ref p, const pcg_affine *m, pcg_float x1, pcg_float y1, pcg_float x2, pcg_float y2, pcg_float radius) {
+    PCG_CALL();
+    if (!p->hascur) { PCG(CGPathMoveToPoint)(p, m, x1, y1); return; }
+    /* the current point is kept in device space; the corner is given in user space under m */
+    pcg_point c0 = p->cur;
+    if (m) c0 = PCG(CGPointApplyAffineTransform)(c0, PCG(CGAffineTransformInvert)(*m));
+    pcg_float ax = c0.x - x1, ay = c0.y - y1, bx = x2 - x1, by = y2 - y1;
+    pcg_float la = hypot(ax, ay), lb = hypot(bx, by);
+    pcg_float cross = ax * by - ay * bx, dot = ax * bx + ay * by;
+    if (la == 0 || lb == 0 || cross == 0 || radius == 0) { PCG(CGPathAddLineToPoint)(p, m, x1, y1); return; }
+    pcg_float ang = atan2(fabs(cross), dot);          /* angle at the corner between the two edges */
+    pcg_float d = fabs(radius) / tan(ang / 2);        /* corner to the tangent points */
+    pcg_point t1 = {x1 + ax / la * d, y1 + ay / la * d}, t2 = {x1 + bx / lb * d, y1 + by / lb * d};
+    /* bisector direction -> centre */
+    pcg_float ux = ax / la + bx / lb, uy = ay / la + by / lb, lu = hypot(ux, uy);
+    pcg_float h = fabs(radius) / sin(ang / 2);
+    pcg_point cc = {x1 + ux / lu * h, y1 + uy / lu * h};
+    pcg_float a0 = atan2(t1.y - cc.y, t1.x - cc.x), a1 = atan2(t2.y - cc.y, t2.x - cc.x);
+    PCG(CGPathAddLineToPoint)(p, m, t1.x, t1.y);
+    /* turn left (cross > 0 in user space): the arc is counter-clockwise (positive sweep) */
+    pcg_float sweep = a1 - a0;
+    while (sweep > M_PI) sweep -= 2 * M_PI;
+    while (sweep < -M_PI) sweep += 2 * M_PI;
+    int nseg = (int)ceil(fabs(sweep) / (M_PI / 2) - 1e-12); if (nseg < 1) nseg = 1;
+    pcg_float dd = sweep / nseg, k = 4.0 / 3.0 * tan(dd / 4), r = fabs(radius);
+    for (int i = 0; i < nseg; i++) {
+        pcg_float s0 = a0 + i * dd, s1 = a0 + (i + 1) * dd;
+        pcg_point e = i == nseg - 1 ? t2 : (pcg_point){cc.x + r * cos(s1), cc.y + r * sin(s1)};
+        PCG(CGPathAddCurveToPoint)(p, m, cc.x + r * (cos(s0) - k * sin(s0)), cc.y + r * (sin(s0) + k * cos(s0)),
+                                   cc.x + r * (cos(s1) + k * sin(s1)), cc.y + r * (sin(s1) - k * cos(s1)), e.x, e.y);
+    }
+}
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByTransformingPath)(pcg_path_ref s, const pcg_affine *m) {
+    PCG_CALL();
+    struct pcg_path *p = PCG(CGPathCreateMutable)();
+    for (int i = 0, k = 0; i < s->n; i++) {
+        int np = s->type[i] == EL_MOVE || s->type[i] == EL_LINE ? 1 : s->type[i] == EL_QUAD ? 2 : s->type[i] == EL_CURVE ? 3 : 0;
+        pcg_point q[3];
+        for (int j = 0; j < np; j++) q[j] = m ? PCG(CGPointApplyAffineTransform)(s->pt[k + j], *m) : s->pt[k + j];
+        put(p, s->type[i], q, np); k += np;
+    }
+    p->hascur = s->hascur; p->start = m ? PCG(CGPointApplyAffineTransform)(s->start, *m) : s->start;
+    p->cur = m ? PCG(CGPointApplyAffineTransform)(s->cur, *m) : s->cur;
+    return p;
+}
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateMutableCopyByTransformingPath)(pcg_path_ref s, const pcg_affine *m) { PCG_CALL(); return PCG(CGPathCreateCopyByTransformingPath)(s, m); }
+
+/* flatten to polygons (curves in 32 steps) and count crossings of the ray to +x */
+static int wind_seg(pcg_point a, pcg_point b, pcg_point q) {
+    if (a.y <= q.y) { if (b.y > q.y && (b.x - a.x) * (q.y - a.y) - (q.x - a.x) * (b.y - a.y) > 0) return 1; }
+    else if (b.y <= q.y && (b.x - a.x) * (q.y - a.y) - (q.x - a.x) * (b.y - a.y) < 0) return -1;
+    return 0;
+}
+PCG_EXPORT bool PCG(CGPathContainsPoint)(pcg_path_ref p, const pcg_affine *m, pcg_point pt, bool eo) {
+    PCG_CALL();
+    if (m) pt = PCG(CGPointApplyAffineTransform)(pt, PCG(CGAffineTransformInvert)(*m));
+    int w = 0, crossings = 0; pcg_point cur = {0, 0}, st = {0, 0}; bool open = false;
+#define SEG(A, B) do { int s_ = wind_seg((A), (B), pt); w += s_; crossings += s_ != 0; } while (0)
+    for (int i = 0, k = 0; i < p->n; i++) {
+        switch (p->type[i]) {
+        case EL_MOVE: if (open) SEG(cur, st); cur = st = p->pt[k++]; open = true; break;
+        case EL_LINE: SEG(cur, p->pt[k]); cur = p->pt[k++]; break;
+        case EL_QUAD: { pcg_point c = p->pt[k], e = p->pt[k + 1], a = cur;
+            for (int j = 1; j <= 32; j++) { double t = j / 32.0, u = 1 - t; pcg_point q = {u * u * cur.x + 2 * u * t * c.x + t * t * e.x, u * u * cur.y + 2 * u * t * c.y + t * t * e.y}; SEG(a, q); a = q; }
+            cur = e; k += 2; break; }
+        case EL_CURVE: { pcg_point c1 = p->pt[k], c2 = p->pt[k + 1], e = p->pt[k + 2], a = cur;
+            for (int j = 1; j <= 32; j++) { double t = j / 32.0, u = 1 - t;
+                pcg_point q = {u * u * u * cur.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * e.x, u * u * u * cur.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * e.y}; SEG(a, q); a = q; }
+            cur = e; k += 3; break; }
+        default: SEG(cur, st); cur = st; break;
+        }
+    }
+    if (open && !(p->n && p->type[p->n - 1] == EL_CLOSE)) SEG(cur, st);
+#undef SEG
+    return eo ? (crossings & 1) != 0 : w != 0;
+}
+PCG_EXPORT bool PCG(CGPathIsRect)(pcg_path_ref p, pcg_rect *rect) {
+    PCG_CALL();
+    /* a move, three or four lines (the last may return to the start) and optionally a close, axis aligned */
+    int n = p->n; if (n && p->type[n - 1] == EL_CLOSE) n--;
+    if (n < 4 || n > 5 || p->type[0] != EL_MOVE) return false;
+    for (int i = 1; i < n; i++) if (p->type[i] != EL_LINE) return false;
+    pcg_point *q = p->pt;
+    if (n == 5 && !(q[4].x == q[0].x && q[4].y == q[0].y)) return false;
+    bool a = q[0].y == q[1].y && q[1].x == q[2].x && q[2].y == q[3].y && q[3].x == q[0].x;
+    bool b = q[0].x == q[1].x && q[1].y == q[2].y && q[2].x == q[3].x && q[3].y == q[0].y;
+    if (!a && !b) return false;
+    if (rect) {
+        pcg_float x0 = fmin(fmin(q[0].x, q[1].x), fmin(q[2].x, q[3].x)), x1 = fmax(fmax(q[0].x, q[1].x), fmax(q[2].x, q[3].x));
+        pcg_float y0 = fmin(fmin(q[0].y, q[1].y), fmin(q[2].y, q[3].y)), y1 = fmax(fmax(q[0].y, q[1].y), fmax(q[2].y, q[3].y));
+        *rect = (pcg_rect){{x0, y0}, {x1 - x0, y1 - y0}};
+    }
+    return true;
+}

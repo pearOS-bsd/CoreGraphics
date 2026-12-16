@@ -1244,6 +1244,92 @@ static void gradprobe7(void) {
     CGColorSpaceRelease(rgb);
 }
 
+/* round 5: path functions added later */
+static void paths2(void) {
+    char t[96];
+    CGAffineTransform xf = CGAffineTransformMake(1.5, 0.25, -0.5, 2, 7, -3);
+    { CGRect rs[3] = {{{1, 2}, {3, 4}}, {{-5, 6}, {7, -8}}, {{0, 0}, {0, 5}}};
+      CGMutablePathRef p = CGPathCreateMutable(); CGPathAddRects(p, NULL, rs, 3); dumppath("q.rects", p);
+      CGMutablePathRef q = CGPathCreateMutable(); CGPathAddRects(q, &xf, rs, 2); dumppath("q.rectsx", q);
+      CGMutablePathRef z = CGPathCreateMutable(); CGPathAddRects(z, NULL, rs, 0); dumppath("q.rects0", z); }
+    double rel[][4] = {{0, 1, 3.14159, 0}, {1, 1, -2, 0.5}, {0, 0, 6.5, 1}, {0, 0, -6.5, 1}, {2, 3, 0, 0}, {0, 0, 1.2, -0.3}, {0, 0, 0.5, 5}};
+    for (int i = 0; i < 7; i++) {
+        CGMutablePathRef p = CGPathCreateMutable();
+        CGPathAddRelativeArc(p, NULL, rel[i][0], rel[i][1], 10, rel[i][3], rel[i][2]);
+        sprintf(t, "q.rel%d", i); dumppath(t, p);
+        CGMutablePathRef q = CGPathCreateMutable(); CGPathMoveToPoint(q, NULL, -3, -3);
+        CGPathAddRelativeArc(q, &xf, rel[i][0], rel[i][1], 4, rel[i][3], rel[i][2]);
+        sprintf(t, "q.relm%d", i); dumppath(t, q);
+    }
+    /* arc to point: right angle, acute, obtuse, collinear, zero and negative radius, big radius, with transform, without current point */
+    double a2p[][7] = {{0, 0, 10, 0, 10, 10, 3}, {0, 0, 10, 0, 20, 5, 2}, {0, 0, 10, 0, 0, 10, 4}, {0, 0, 10, 0, 20, 0, 3}, {0, 0, 10, 0, 10, 10, 0},
+                       {0, 0, 10, 0, 10, 10, -3}, {0, 0, 10, 0, 10, 10, 50}, {5, 5, 10, 0, 10, 10, 3}, {0, 0, 10, 0, 5, 0, 2}, {0, 0, 10, 0, 10, 10, 1e-9},
+                       {0, 0, 10, 10, 10, 20, 7}, {0, 0, 10, 0, 9, 1, 3}, {0, 0, 10, 0, 10, -10, 3}};
+    for (int i = 0; i < 13; i++) {
+        CGMutablePathRef p = CGPathCreateMutable(); CGPathMoveToPoint(p, NULL, a2p[i][0], a2p[i][1]);
+        CGPathAddArcToPoint(p, NULL, a2p[i][2], a2p[i][3], a2p[i][4], a2p[i][5], a2p[i][6]);
+        sprintf(t, "q.a2p%d", i); dumppath(t, p);
+        CGMutablePathRef q = CGPathCreateMutable(); CGPathMoveToPoint(q, &xf, a2p[i][0], a2p[i][1]);
+        CGPathAddArcToPoint(q, &xf, a2p[i][2], a2p[i][3], a2p[i][4], a2p[i][5], a2p[i][6]);
+        sprintf(t, "q.a2px%d", i); dumppath(t, q);
+    }
+    { CGMutablePathRef p = CGPathCreateMutable(); CGPathAddArcToPoint(p, NULL, 10, 0, 10, 10, 3); dumppath("q.a2pnocur", p); }
+    /* transformed copies */
+    CGMutablePathRef src[4]; for (int i = 0; i < 4; i++) src[i] = CGPathCreateMutable();
+    CGPathAddRect(src[0], NULL, CGRectMake(1, 2, 3, 4)); CGPathAddEllipseInRect(src[1], NULL, CGRectMake(-3, 4, 9, 5));
+    CGPathMoveToPoint(src[2], NULL, 0, 0); CGPathAddLineToPoint(src[2], NULL, 4, 1); CGPathAddQuadCurveToPoint(src[2], NULL, 6, 2, 3, 9); CGPathAddCurveToPoint(src[2], NULL, 1, 1, 2, 2, 3, 3); CGPathCloseSubpath(src[2]);
+    CGPathMoveToPoint(src[3], NULL, 5, 5);
+    for (int i = 0; i < 4; i++) {
+        CGPathRef c1 = CGPathCreateCopyByTransformingPath(src[i], &xf), c0 = CGPathCreateCopyByTransformingPath(src[i], NULL);
+        sprintf(t, "q.tx%d", i); dumppath(t, c1); sprintf(t, "q.tx0%d", i); dumppath(t, c0);
+        CGAffineTransform id = CGAffineTransformIdentity; CGPathRef ci = CGPathCreateCopyByTransformingPath(src[i], &id);
+        sprintf(t, "q.txid%d", i); dumppath(t, ci);
+        CGMutablePathRef cm = CGPathCreateMutableCopyByTransformingPath(src[i], &xf); CGPathAddLineToPoint(cm, NULL, 1, 1);
+        sprintf(t, "q.txm%d", i); dumppath(t, cm);
+    }
+    /* IsRect */
+    { struct { const char *n; int kind; } K[] = {{"rect", 0}, {"lines4", 1}, {"lines5", 2}, {"lines4close", 3}, {"rot", 4}, {"rev", 5}, {"two", 6}, {"ell", 7}, {"empty", 8}, {"tri", 9}, {"open3", 10}, {"lone", 11}, {"neg", 12}, {"xf", 13}, {"degen", 14}};
+      for (size_t i = 0; i < sizeof K / sizeof *K; i++) {
+        CGMutablePathRef p = CGPathCreateMutable(); const CGAffineTransform *mm = NULL;
+        switch (K[i].kind) {
+        case 0: CGPathAddRect(p, NULL, CGRectMake(1, 2, 3, 4)); break;
+        case 1: CGPathMoveToPoint(p, NULL, 0, 0); CGPathAddLineToPoint(p, NULL, 4, 0); CGPathAddLineToPoint(p, NULL, 4, 3); CGPathAddLineToPoint(p, NULL, 0, 3); break;
+        case 2: CGPathMoveToPoint(p, NULL, 0, 0); CGPathAddLineToPoint(p, NULL, 4, 0); CGPathAddLineToPoint(p, NULL, 4, 3); CGPathAddLineToPoint(p, NULL, 0, 3); CGPathAddLineToPoint(p, NULL, 0, 0); break;
+        case 3: CGPathMoveToPoint(p, NULL, 0, 0); CGPathAddLineToPoint(p, NULL, 4, 0); CGPathAddLineToPoint(p, NULL, 4, 3); CGPathAddLineToPoint(p, NULL, 0, 3); CGPathCloseSubpath(p); break;
+        case 4: CGPathMoveToPoint(p, NULL, 0, 0); CGPathAddLineToPoint(p, NULL, 4, 1); CGPathAddLineToPoint(p, NULL, 3, 5); CGPathAddLineToPoint(p, NULL, -1, 4); CGPathCloseSubpath(p); break;
+        case 5: CGPathMoveToPoint(p, NULL, 0, 0); CGPathAddLineToPoint(p, NULL, 0, 3); CGPathAddLineToPoint(p, NULL, 4, 3); CGPathAddLineToPoint(p, NULL, 4, 0); CGPathCloseSubpath(p); break;
+        case 6: CGPathAddRect(p, NULL, CGRectMake(1, 2, 3, 4)); CGPathAddRect(p, NULL, CGRectMake(10, 2, 3, 4)); break;
+        case 7: CGPathAddEllipseInRect(p, NULL, CGRectMake(0, 0, 4, 3)); break;
+        case 8: break;
+        case 9: CGPathMoveToPoint(p, NULL, 0, 0); CGPathAddLineToPoint(p, NULL, 4, 0); CGPathAddLineToPoint(p, NULL, 4, 3); CGPathCloseSubpath(p); break;
+        case 10: CGPathMoveToPoint(p, NULL, 0, 0); CGPathAddLineToPoint(p, NULL, 4, 0); CGPathAddLineToPoint(p, NULL, 4, 3); break;
+        case 11: CGPathMoveToPoint(p, NULL, 0, 0); break;
+        case 12: CGPathAddRect(p, NULL, CGRectMake(4, 5, -3, -2)); break;
+        case 13: { static CGAffineTransform sc = {2, 0, 0, 3, 1, 1}; CGPathAddRect(p, &sc, CGRectMake(1, 2, 3, 4)); mm = &sc; } break;
+        case 14: CGPathAddRect(p, NULL, CGRectMake(1, 2, 0, 4)); break;
+        }
+        (void)mm; CGRect r = CGRectMake(-99, -99, -99, -99); bool y = CGPathIsRect(p, &r);
+        sprintf(t, "q.isrect.%s", K[i].n); pb(t, y); sprintf(t, "q.isrect.%s.r", K[i].n); pr(t, r);
+        CGRect r2 = CGRectMake(-99, -99, -99, -99); bool y2 = CGPathIsRect(p, NULL);
+        sprintf(t, "q.isrect.%s.null", K[i].n); pb(t, y2); (void)r2;
+      } }
+    /* ContainsPoint: grid over a few shapes, both rules, with and without a transform */
+    { CGMutablePathRef star = CGPathCreateMutable(); CGPathMoveToPoint(star, NULL, 5, 0); CGPathAddLineToPoint(star, NULL, 2, 10); CGPathAddLineToPoint(star, NULL, 9.5, 3.8); CGPathAddLineToPoint(star, NULL, 0.5, 3.8); CGPathAddLineToPoint(star, NULL, 8, 10); CGPathCloseSubpath(star);
+      CGMutablePathRef ell = CGPathCreateMutable(); CGPathAddEllipseInRect(ell, NULL, CGRectMake(0, 0, 10, 6));
+      CGMutablePathRef rr = CGPathCreateMutable(); CGPathAddRect(rr, NULL, CGRectMake(1, 1, 8, 8)); CGPathAddRect(rr, NULL, CGRectMake(3, 3, 4, 4));
+      CGMutablePathRef rr2 = CGPathCreateMutable(); CGPathAddRect(rr2, NULL, CGRectMake(1, 1, 8, 8)); CGPathAddRect(rr2, NULL, CGRectMake(3, 3, 4, 4)); /* both same winding */
+      CGMutablePathRef open = CGPathCreateMutable(); CGPathMoveToPoint(open, NULL, 0, 0); CGPathAddLineToPoint(open, NULL, 10, 0); CGPathAddLineToPoint(open, NULL, 10, 10);
+      CGPathRef sh[5] = {star, ell, rr, rr2, open}; const char *nm[5] = {"star", "ell", "rr", "rr2", "open"};
+      for (int s2 = 0; s2 < 5; s2++) for (int xfm = 0; xfm < 2; xfm++) for (int eo = 0; eo < 2; eo++) {
+        char bits[400]; int n = 0;
+        for (int yy = -1; yy <= 11; yy++) for (int xx = -1; xx <= 11; xx++) {
+            double px = xx + (xx & 1 ? 0.5 : 0), py = yy + (yy & 1 ? 0.25 : 0);   /* whole numbers hit edges and corners, others do not */
+            bits[n++] = CGPathContainsPoint(sh[s2], xfm ? &xf : NULL, CGPointMake(px, py), eo) ? '1' : '0';
+        }
+        bits[n] = 0; sprintf(t, "q.contains.%s.x%d.eo%d", nm[s2], xfm, eo); printf("%s %s\n", t, bits);
+      } }
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1264,6 +1350,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "gradprobe5")) gradprobe5();
     if (all || !strcmp(which, "gradprobe6")) gradprobe6();
     if (all || !strcmp(which, "gradprobe7")) gradprobe7();
+    if (all || !strcmp(which, "paths2")) paths2();
     if (all || !strcmp(which, "ditherprobe3")) ditherprobe3();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
