@@ -913,7 +913,7 @@ static void clips(void) {
     const CGBitmapInfo bi = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
     /* path clips, then a fill of the whole context; variants: 0 integer rect, 1 fractional rect, 2 triangle, 3 ellipse,
        4 even-odd nested rects, 5 nonzero nested rects, 6 two triangles, 7 empty path, 8 rotated rect, 9 scaled ctm rect */
-    for (int v = 0; v < 10; v++) for (int mode = 0; mode < 2; mode++) {
+    for (int v = 0; v < 12; v++) for (int mode = 0; mode < 2; mode++) {
         CGContextRef c = mk(12, 10, mode == 2, bi);
         CGContextSetRGBFillColor(c, 1, 1, 1, 1); CGContextFillRect(c, CGRectMake(0, 0, 12, 10));
         if (v == 0) CGContextAddRect(c, CGRectMake(2, 3, 6, 4));
@@ -923,8 +923,10 @@ static void clips(void) {
         if (v == 4 || v == 5) { CGContextAddRect(c, CGRectMake(1, 1, 10, 8)); CGContextAddRect(c, CGRectMake(3, 3, 6, 4)); }
         if (v == 6) { tri(c, 1, 1, 9, 1, 1, 9); tri(c, 11, 9, 3, 9, 11, 1); }
         if (v == 8) { CGContextRotateCTM(c, 0.3); CGContextAddRect(c, CGRectMake(3, 0, 6, 5)); }
+        if (v == 10) { CGContextMoveToPoint(c, 2, 2); CGContextAddCurveToPoint(c, 4, 12, 10, 12, 11, 3); CGContextClosePath(c); }
+        if (v == 11) { CGContextRotateCTM(c, -0.5); CGContextClipToRect(c, CGRectMake(3, 3, 6, 4)); }
         if (v == 9) { CGContextScaleCTM(c, 2, 1.5); CGContextAddRect(c, CGRectMake(1, 1, 3.25, 4)); }
-        if (v == 4) CGContextEOClip(c); else CGContextClip(c);
+        if (v == 4) CGContextEOClip(c); else if (v != 11) CGContextClip(c);
         CGContextSetRGBFillColor(c, 0, 0, 1, mode ? 0.5 : 1);
         CGContextConcatCTM(c, CGAffineTransformInvert(CGContextGetCTM(c))); /* back to base */
         CGContextFillRect(c, CGRectMake(0, 0, 12, 10));

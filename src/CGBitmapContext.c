@@ -5,6 +5,7 @@
 #include "pcg_path.h"
 
 static void ctx_init(void);
+struct pcg_context; static void clip_current(struct pcg_context *c, bool evenodd);
 enum { CS_RGB = 1, CS_GRAY = 2 };
 
 struct cmask { int ref; uint8_t m[]; }; /* path clip: 8-bit coverage per device pixel, shared between saved states */
@@ -14,6 +15,7 @@ struct gstate {
     pcg_float fill[4]; /* r g b a, or gray in [0] */
     pcg_float alpha;
     pcg_rect clip;    /* device space, pixels, y down */
+    pcg_rect box;     /* bounding box of the clip, device space; CGRectNull when empty (what GetClipBoundingBox reports) */
     int blend; int iq;
     bool isgray; pcg_float gray; /* fill colour was set in the gray space */
     pcg_float stroke[4]; bool sisgray; pcg_float sgray;
@@ -72,7 +74,7 @@ PCG_EXPORT pcg_context_ref PCG(CGBitmapContextCreate)(void *data, size_t width, 
     struct gstate *g = calloc(1, sizeof *g);
     g->ctm = (pcg_affine){1, 0, 0, -1, 0, (pcg_float)height}; /* base: user space y up -> device rows y down */
     g->fill[3] = 1; g->alpha = 1; g->stroke[3] = 1; g->lw = 1; g->miter = 10;
-    g->clip = (pcg_rect){{0, 0}, {(pcg_float)width, (pcg_float)height}};
+    g->clip = (pcg_rect){{0, 0}, {(pcg_float)width, (pcg_float)height}}; g->box = g->clip;
     c->gs = g;
     return c;
 }
@@ -130,8 +132,14 @@ PCG_EXPORT void PCG(CGContextSetGrayFillColor)(pcg_context_ref c, pcg_float g, p
 PCG_EXPORT void PCG(CGContextClipToRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL();
     pcg_affine t = c->gs->ctm;
-    if (t.b != 0 || t.c != 0) return; /* rotated clips: not in the slice */
+    if (t.b != 0 || t.c != 0) { /* rotated: through the path clip */
+        pcg_path_ref keep = c->path; c->path = NULL;
+        PCG(CGContextAddRect)(c, r); clip_current(c, false);
+        pcg_obj_release(c->path); c->path = keep;
+        return;
+    }
     pcg_rect d = PCG(CGRectApplyAffineTransform)(r, t);
+    c->gs->box = PCG(CGRectIntersection)(c->gs->box, d);
     c->gs->clip = PCG(CGRectIntersection)(c->gs->clip, d);
     if (PCG(CGRectIsNull)(c->gs->clip)) c->gs->clip = (pcg_rect){{0, 0}, {0, 0}};
 }
@@ -591,7 +599,9 @@ static bool lone_axis_rect(struct pcg_path *p, pcg_rect *r) {
 static void clip_current(struct pcg_context *c, bool evenodd) {
     struct gstate *g = c->gs;
     pcg_rect r;
-    if (c->path && c->path->n && lone_axis_rect(c->path, &r) && !g->mask) {
+    if (!c->path || !c->path->n) return; /* measured: an empty path leaves the clip alone */
+    g->box = PCG(CGRectIntersection)(g->box, PCG(CGPathGetPathBoundingBox)(c->path));
+    if (lone_axis_rect(c->path, &r) && !g->mask) {
         g->clip = PCG(CGRectIntersection)(g->clip, r);
         if (PCG(CGRectIsNull)(g->clip)) g->clip = (pcg_rect){{0, 0}, {0, 0}};
         return;
@@ -601,7 +611,7 @@ static void clip_current(struct pcg_context *c, bool evenodd) {
     if (!m) return;
     m->ref = 1;
     double *acc = path_acc(c);
-    if (!acc) memset(m->m, 0, n); /* empty path: nothing is inside */
+    if (!acc) memset(m->m, 0, n);
     else {
         int w = (int)c->w, h = (int)c->h, stride = w + 2;
         for (int y = 0; y < h; y++) {
@@ -633,16 +643,8 @@ PCG_EXPORT void PCG(CGContextClipToRects)(pcg_context_ref c, const pcg_rect *rec
 PCG_EXPORT pcg_rect PCG(CGContextGetClipBoundingBox)(pcg_context_ref c) {
     PCG_CALL();
     struct gstate *g = c->gs;
-    pcg_rect d = g->clip;
-    if (g->mask) { /* integral bounds of the covered pixels */
-        long x0 = (long)c->w, y0 = (long)c->h, x1 = -1, y1 = -1;
-        for (long y = 0; y < (long)c->h; y++) for (long x = 0; x < (long)c->w; x++)
-            if (g->mask->m[(size_t)y * c->w + x] && cover8(g->clip, x, y)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-        if (x1 < 0) return (pcg_rect){{0, 0}, {0, 0}};
-        pcg_rect px = {{(pcg_float)x0, (pcg_float)y0}, {(pcg_float)(x1 - x0 + 1), (pcg_float)(y1 - y0 + 1)}};
-        d = PCG(CGRectIntersection)(d, px);
-    }
-    return PCG(CGRectApplyAffineTransform)(d, PCG(CGAffineTransformInvert)(g->ctm));
+    if (PCG(CGRectIsNull)(g->box)) return PCG(CGRectNull);
+    return PCG(CGRectApplyAffineTransform)(g->box, PCG(CGAffineTransformInvert)(g->ctm));
 }
 PCG_EXPORT bool PCG(CGContextIsPathEmpty)(pcg_context_ref c) { PCG_CALL(); return !c->path || c->path->n == 0; }
 PCG_EXPORT pcg_point PCG(CGContextGetPathCurrentPoint)(pcg_context_ref c) {
