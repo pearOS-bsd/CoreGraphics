@@ -1,7 +1,7 @@
 # Build and test the CoreGraphics slice.  BSD-2-Clause.
 CC ?= cc
 CFLAGS ?= -O1 -g -std=gnu11 -Wall -Wextra
-SRC = src/CGGeometry.c src/CGAffineTransform.c src/CGColorSpace.c src/CGColor.c src/CGPath.c src/CGBitmapContext.c src/pcg_obj.c
+SRC = src/CGGeometry.c src/CGAffineTransform.c src/CGColorSpace.c src/CGColor.c src/CGPath.c src/CGBitmapContext.c src/CGImage.c src/pcg_obj.c
 OBJS = $(patsubst src/%.c,$(OUT)/%.o,$(SRC))
 # on a Mac (or any system with CoreFoundation) the objects are real CF objects
 ifeq ($(shell uname),Darwin)
@@ -12,7 +12,7 @@ OUT = build
 
 all: $(OUT)/libpearCG.a
 
-$(OUT)/%.o: src/%.c include/pcg.h include/pcg_decls.h src/pcg_obj.h src/pcg_cs.h
+$(OUT)/%.o: src/%.c include/pcg.h include/pcg_decls.h src/pcg_obj.h src/pcg_cs.h src/pcg_image.h
 	mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -Iinclude -Isrc -c $< -o $@
 

@@ -10,10 +10,10 @@ void pcg_obj_class(int c, const char *name, void (*fin)(void *), bool (*eq)(cons
 #define TRAMP(n) static void fin##n(CFTypeRef o) { if (cls[n].fin) cls[n].fin((void *)o); } \
                  static Boolean eq##n(CFTypeRef a, CFTypeRef b) { return cls[n].eq ? cls[n].eq(a, b) : a == b; } \
                  static CFHashCode hash##n(CFTypeRef a) { return (CFHashCode)(uintptr_t)a >> 4; }
-TRAMP(0) TRAMP(1) TRAMP(2) TRAMP(3)
-static void (*const fins[])(CFTypeRef) = {fin0, fin1, fin2, fin3};
-static Boolean (*const eqs[])(CFTypeRef, CFTypeRef) = {eq0, eq1, eq2, eq3};
-static CFHashCode (*const hashes[])(CFTypeRef) = {hash0, hash1, hash2, hash3};
+TRAMP(0) TRAMP(1) TRAMP(2) TRAMP(3) TRAMP(4) TRAMP(5)
+static void (*const fins[])(CFTypeRef) = {fin0, fin1, fin2, fin3, fin4, fin5};
+static Boolean (*const eqs[])(CFTypeRef, CFTypeRef) = {eq0, eq1, eq2, eq3, eq4, eq5};
+static CFHashCode (*const hashes[])(CFTypeRef) = {hash0, hash1, hash2, hash3, hash4, hash5};
 
 unsigned long pcg_obj_typeid(int c) {
     if (!cls[c].id) {

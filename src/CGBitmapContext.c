@@ -25,6 +25,7 @@ struct pcg_context {
     int model;                 /* CS_* of the destination */
     int off_a, off_r, off_g, off_b; /* byte offsets; -1 = none */
     bool premul;
+    pcg_colorspace_ref cs; pcg_bitmap_info info;
     struct gstate *gs;
     pcg_path_ref path; /* current path, in device space */
 };
@@ -37,6 +38,7 @@ PCG_EXPORT pcg_context_ref PCG(CGBitmapContextCreate)(void *data, size_t width, 
     ctx_init();
     struct pcg_context *c = pcg_obj_new(PCG_CLS_CONTEXT, sizeof *c);
     if (!c) return NULL;
+    c->cs = pcg_obj_retain(cs); c->info = info;
     c->w = width; c->h = height; c->model = cs->model == PCG_CS_GRAY ? CS_GRAY : CS_RGB;
     c->off_a = c->off_r = c->off_g = c->off_b = -1;
     if (c->model == CS_RGB) {
@@ -106,6 +108,7 @@ static void ctx_fin(void *o) {
     struct pcg_context *c = o;
     while (c->gs) { struct gstate *n = c->gs->next; free(c->gs); c->gs = n; }
     if (c->path) pcg_obj_release(c->path);
+    pcg_obj_release(c->cs);
     if (c->own) free(c->data);
 }
 static void ctx_init(void) { pcg_obj_class(PCG_CLS_CONTEXT, "CGContext", ctx_fin, NULL); }
@@ -503,4 +506,79 @@ PCG_EXPORT void PCG(CGContextStrokeRect)(pcg_context_ref c, pcg_rect r) {
 }
 PCG_EXPORT void PCG(CGContextStrokeEllipseInRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddEllipseInRect)(c, r); PCG(CGContextStrokePath)(c);
+}
+
+/* ---- images ---- */
+#include "pcg_image.h"
+PCG_EXPORT pcg_colorspace_ref PCG(CGBitmapContextGetColorSpace)(pcg_context_ref c) { PCG_CALL(); return c->cs; }
+PCG_EXPORT pcg_bitmap_info PCG(CGBitmapContextGetBitmapInfo)(pcg_context_ref c) { PCG_CALL(); return c->info; }
+PCG_EXPORT unsigned PCG(CGBitmapContextGetAlphaInfo)(pcg_context_ref c) { PCG_CALL(); return c->info & 0x1F; }
+
+static void free_copy(void *info, const void *data, size_t size) { (void)info; (void)size; free((void *)data); }
+PCG_EXPORT pcg_image_ref PCG(CGBitmapContextCreateImage)(pcg_context_ref c) {
+    PCG_CALL();
+    size_t n = c->h * c->bpr;
+    void *copy = malloc(n);
+    if (!copy) return NULL;
+    memcpy(copy, c->data, n);
+    pcg_provider_ref p = PCG(CGDataProviderCreateWithData)(NULL, copy, n, free_copy);
+    pcg_image_ref i = PCG(CGImageCreate)(c->w, c->h, 8, c->bpp * 8, c->bpr, c->cs, c->info, p, NULL, true, 0);
+    PCG(CGDataProviderRelease)(p);
+    return i;
+}
+
+/* source pixel of an image as premultiplied 8-bit RGBA (a destination colour model is applied by the caller) */
+static void img_px(const struct pcg_image *im, size_t x, size_t y, unsigned out[4]) {
+    const uint8_t *p = pcg_provider_bytes(im->prov) + im->off + y * im->bpr + x * (im->bpp / 8);
+    unsigned a = 255, r, g, b;
+    unsigned ai = im->info & 0x1F;
+    if (im->cs->model == PCG_CS_GRAY) {
+        r = g = b = p[0];
+        if (ai == 1 || ai == 3) a = p[1]; else if (ai == 2 || ai == 4) { a = p[0]; r = g = b = p[1]; }
+    } else {
+        bool little = (im->info & 0x7000) == 0x2000 || (im->info & 0x7000) == 0x1000, first = ai == 2 || ai == 4 || ai == 6;
+        int wa = first ? 0 : 3, wr = first ? 1 : 0, wg = first ? 2 : 1, wb = first ? 3 : 2;
+        if (little) { wa = 3 - wa; wr = 3 - wr; wg = 3 - wg; wb = 3 - wb; }
+        r = p[wr]; g = p[wg]; b = p[wb];
+        if (ai >= 1 && ai <= 4) a = p[wa];
+        if (ai == 3 || ai == 4) { r = div255(r * a); g = div255(g * a); b = div255(b * a); }
+    }
+    out[0] = r; out[1] = g; out[2] = b; out[3] = a;
+}
+PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_image_ref im) {
+    PCG_CALL();
+    if (!im || im->bpc != 8) return;
+    struct gstate *g = c->gs;
+    pcg_affine t = g->ctm;
+    /* image space (unit square, y up) to device: rect, then the CTM */
+    pcg_affine m = {rect.size.width / (pcg_float)im->w, 0, 0, -rect.size.height / (pcg_float)im->h, rect.origin.x, rect.origin.y + rect.size.height};
+    m = PCG(CGAffineTransformConcat)(m, t); /* image pixel (x, y down) -> device */
+    pcg_affine inv = PCG(CGAffineTransformInvert)(m);
+    pcg_rect box = PCG(CGRectApplyAffineTransform)((pcg_rect){{0, 0}, {(pcg_float)im->w, (pcg_float)im->h}}, m);
+    long x0 = (long)floor(fmax(box.origin.x, 0)), y0 = (long)floor(fmax(box.origin.y, 0));
+    long x1 = (long)ceil(fmin(box.origin.x + box.size.width, (pcg_float)c->w)), y1 = (long)ceil(fmin(box.origin.y + box.size.height, (pcg_float)c->h));
+    float A = (float)g->alpha;
+    for (long y = y0; y < y1; y++) {
+        uint8_t *row = (uint8_t *)c->data + (size_t)y * c->bpr;
+        for (long x = x0; x < x1; x++) {
+            unsigned cc = cover8(g->clip, x, y);
+            if (!cc) continue;
+            pcg_point s = PCG(CGPointApplyAffineTransform)((pcg_point){x + 0.5, y + 0.5}, inv); /* nearest: pixel centre */
+            long sx = (long)floor(s.x), sy = (long)floor(s.y);
+            if (sx < 0 || sy < 0 || sx >= (long)im->w || sy >= (long)im->h) continue;
+            unsigned v[4]; img_px(im, (size_t)sx, (size_t)sy, v);
+            struct src sr; memset(&sr, 0, sizeof sr);
+            sr.A = A; sr.blend = g->blend;
+            unsigned a = rnd32(v[3] * A), cr = rnd32(v[0] * A), cg = rnd32(v[1] * A), cb = rnd32(v[2] * A);
+            if (c->model == CS_GRAY) { float rgb[3] = {v[0] / 255.0f, v[1] / 255.0f, v[2] / 255.0f}; pcg_float d[3] = {rgb[0], rgb[1], rgb[2]}; cr = rnd32(to_gray(d) * a); }
+            if (cc != 255) { a = a * cc / 255; cr = cr * cc / 255; cg = cg * cc / 255; cb = cb * cc / 255; }
+            unsigned keep = 255 - a, o;
+            uint8_t *p = row + (size_t)x * c->bpp;
+            if (c->model == CS_GRAY) { o = cr + div255(p[0] * keep); p[0] = o > 255 ? 255 : o; continue; }
+            o = cr + div255(p[c->off_r] * keep); p[c->off_r] = o > 255 ? 255 : o;
+            o = cg + div255(p[c->off_g] * keep); p[c->off_g] = o > 255 ? 255 : o;
+            o = cb + div255(p[c->off_b] * keep); p[c->off_b] = o > 255 ? 255 : o;
+            o = a + div255(p[c->off_a] * keep); p[c->off_a] = o > 255 ? 255 : o;
+        }
+    }
 }
