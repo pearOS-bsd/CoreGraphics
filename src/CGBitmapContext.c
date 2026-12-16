@@ -15,6 +15,7 @@ struct gstate {
     int blend; int iq;
     bool isgray; pcg_float gray; /* fill colour was set in the gray space */
     pcg_float stroke[4]; bool sisgray; pcg_float sgray;
+    pcg_float dash[16]; int ndash; pcg_float dphase; /* user space */
     pcg_float lw, miter; int cap, join; /* line width (user space), miter limit, cap 0 butt 1 round 2 square, join 0 miter 1 round 2 bevel */
     struct gstate *next;
 };
@@ -457,6 +458,39 @@ static void stroke_sub(struct pcg_context *cx, double *acc, int w, int h, int st
     }
     free(u);
 }
+
+/* dashes: the flattened sub-path is cut into pieces by walking along it; every piece that is "on" is stroked as an open path */
+static void stroke_dashed(struct pcg_context *c, double *acc, int w, int h, int st, const pcg_point *v, int n, bool closed, double hw, int cap, int join, double miter, double scale) {
+    struct gstate *g = c->gs;
+    if (g->ndash == 0) { stroke_sub(c, acc, w, h, st, v, n, closed, hw, cap, join, miter); return; }
+    int cnt = g->ndash; double len[16], total = 0;
+    for (int i = 0; i < cnt; i++) { len[i] = g->dash[i] * scale; total += len[i]; }
+    if (!(total > 0)) { stroke_sub(c, acc, w, h, st, v, n, closed, hw, cap, join, miter); return; }
+    double ph = fmod(g->dphase * scale, cnt % 2 ? 2 * total : total); if (ph < 0) ph += cnt % 2 ? 2 * total : total;
+    int idx = 0; bool on = true;
+    while (ph > 0) { if (ph >= len[idx % cnt]) { ph -= len[idx % cnt]; idx++; on = !on; } else break; }
+    double remain = len[idx % cnt] - ph;
+    pcg_point *piece = malloc(sizeof(pcg_point) * ((size_t)n * 2 + 8));
+    int np = 0;
+    int nseg = closed ? n : n - 1;
+    if (on) piece[np++] = v[0];
+    for (int i = 0; i < nseg; i++) {
+        pcg_point a = v[i], b = v[(i + 1) % n];
+        double sl = hypot(b.x - a.x, b.y - a.y), pos = 0;
+        while (sl - pos > remain) {
+            pos += remain;
+            pcg_point m = {a.x + (b.x - a.x) * pos / sl, a.y + (b.y - a.y) * pos / sl};
+            if (on) { piece[np++] = m; stroke_sub(c, acc, w, h, st, piece, np, false, hw, cap, join, miter); np = 0; }
+            else { np = 0; piece[np++] = m; }
+            on = !on; idx++; remain = len[idx % cnt];
+            if (remain <= 0) remain = 1e-6; /* zero-length pieces: not measured yet */
+        }
+        remain -= sl - pos;
+        if (on) piece[np++] = b;
+    }
+    if (on && np > 1) stroke_sub(c, acc, w, h, st, piece, np, false, hw, cap, join, miter);
+    free(piece);
+}
 static void stroke_current(struct pcg_context *c) {
     struct pcg_path *p = c->path;
     if (!p || !p->n) return;
@@ -473,7 +507,7 @@ static void stroke_current(struct pcg_context *c) {
         pcg_point *q = p->pt + k;
         switch (p->type[i]) {
         case EL_MOVE:
-            if (nb) stroke_sub(c, acc, w, h, stride, buf, nb, false, hw, g->cap, g->join, g->miter);
+            if (nb) stroke_dashed(c, acc, w, h, stride, buf, nb, false, hw, g->cap, g->join, g->miter, scale);
             nb = 0; buf[nb++] = q[0]; cur = start = q[0]; k += 1; break;
         case EL_LINE: buf[nb++] = q[0]; cur = q[0]; k += 1; break;
         case EL_QUAD: case EL_CURVE: {
@@ -483,16 +517,25 @@ static void stroke_current(struct pcg_context *c) {
             for (int j = 1; j <= 32 && nb < 99990; j++) { double t = j / 32.0, u = 1 - t; buf[nb++] = (pcg_point){u*u*u*cur.x + 3*u*u*t*c1.x + 3*u*t*t*c2.x + t*t*t*e.x, u*u*u*cur.y + 3*u*u*t*c1.y + 3*u*t*t*c2.y + t*t*t*e.y}; }
             cur = e; break; }
         default:
-            if (nb) stroke_sub(c, acc, w, h, stride, buf, nb, true, hw, g->cap, g->join, g->miter);
+            if (nb) stroke_dashed(c, acc, w, h, stride, buf, nb, true, hw, g->cap, g->join, g->miter, scale);
             nb = 0; cur = start; break;
         }
     }
-    if (nb) stroke_sub(c, acc, w, h, stride, buf, nb, false, hw, g->cap, g->join, g->miter);
+    if (nb) stroke_dashed(c, acc, w, h, stride, buf, nb, false, hw, g->cap, g->join, g->miter, scale);
     free(buf);
     composite_acc(c, acc, false, true);
     free(acc);
 }
 PCG_EXPORT void PCG(CGContextStrokePath)(pcg_context_ref c) { PCG_CALL(); stroke_current(c); PCG(CGContextBeginPath)(c); }
+PCG_EXPORT void PCG(CGContextSetLineDash)(pcg_context_ref c, pcg_float phase, const pcg_float *lengths, size_t count) {
+    PCG_CALL();
+    struct gstate *g = c->gs;
+    if (!lengths || count == 0) { g->ndash = 0; return; }
+    if (count > 16) count = 16;
+    for (size_t i = 0; i < count; i++) if (lengths[i] < 0) return;
+    for (size_t i = 0; i < count; i++) g->dash[i] = lengths[i];
+    g->ndash = (int)count; g->dphase = phase;
+}
 PCG_EXPORT void PCG(CGContextSetLineWidth)(pcg_context_ref c, pcg_float w) { PCG_CALL(); c->gs->lw = w; }
 PCG_EXPORT void PCG(CGContextSetLineCap)(pcg_context_ref c, int cap) { PCG_CALL(); c->gs->cap = cap; }
 PCG_EXPORT void PCG(CGContextSetLineJoin)(pcg_context_ref c, int join) { PCG_CALL(); c->gs->join = join; }

@@ -56,6 +56,7 @@ PCG_EXPORT void PCG(CGContextFillPath)(pcg_context_ref c);
 PCG_EXPORT void PCG(CGContextEOFillPath)(pcg_context_ref c);
 PCG_EXPORT void PCG(CGContextFillEllipseInRect)(pcg_context_ref c, pcg_rect r);
 PCG_EXPORT void PCG(CGContextStrokePath)(pcg_context_ref c);
+PCG_EXPORT void PCG(CGContextSetLineDash)(pcg_context_ref c, pcg_float phase, const pcg_float *lengths, size_t count);
 PCG_EXPORT void PCG(CGContextSetLineWidth)(pcg_context_ref c, pcg_float w);
 PCG_EXPORT void PCG(CGContextSetLineCap)(pcg_context_ref c, int cap);
 PCG_EXPORT void PCG(CGContextSetLineJoin)(pcg_context_ref c, int join);

@@ -851,6 +851,32 @@ static void images(void) {
     CGColorSpaceRelease(rgb); CGColorSpaceRelease(gray);
 }
 
+static void dashes(void) {
+    char tag[96];
+    CGFloat d1[] = {4, 2}, d2[] = {3}, d3[] = {1, 2, 3}, d4[] = {5, 3, 1, 3}, d5[] = {2.5, 1.5};
+    struct { const CGFloat *l; size_t n; double ph; } ds[] = {{d1, 2, 0}, {d1, 2, 1}, {d1, 2, 3.5}, {d1, 2, -1}, {d2, 1, 0}, {d2, 1, 2}, {d3, 3, 0}, {d4, 4, 2}, {d5, 2, 0}, {d1, 2, 100.25}};
+    for (int cap = 0; cap < 3; cap++) for (int k = 0; k < 10; k++) for (int shape = 0; shape < 3; shape++) {
+        if (cap > 0 && k > 3 && k < 9) continue;
+        CGContextRef c = mk(24, 12, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        CGContextSetRGBStrokeColor(c, 1, 0, 0, 1);
+        CGContextSetLineWidth(c, shape == 1 ? 2 : 1); CGContextSetLineCap(c, cap);
+        CGContextSetLineDash(c, ds[k].ph, ds[k].l, ds[k].n);
+        if (shape == 0) { CGContextMoveToPoint(c, 1, 6.5); CGContextAddLineToPoint(c, 22, 6.5); }
+        else if (shape == 1) { CGContextMoveToPoint(c, 2, 3); CGContextAddLineToPoint(c, 20, 3); CGContextAddLineToPoint(c, 20, 10); }
+        else { CGContextAddRect(c, CGRectMake(2.5, 2.5, 18, 7)); }
+        CGContextStrokePath(c);
+        sprintf(tag, "dash.c%d.d%d.s%d", cap, k, shape); dump(tag, c); CGContextRelease(c);
+    }
+    CGContextRef c = mk(8, 4, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+    CGFloat zero[] = {0, 0}, neg[] = {-1, 2}, z2[] = {2, 0};
+    CGContextSetRGBStrokeColor(c, 1, 0, 0, 1); CGContextSetLineWidth(c, 1);
+    CGContextSetLineDash(c, 0, d1, 2); CGContextSetLineDash(c, 0, NULL, 0); /* off again */
+    CGContextMoveToPoint(c, 0, 1.5); CGContextAddLineToPoint(c, 8, 1.5); CGContextStrokePath(c); dump("dash.off", c);
+    CGContextSetLineDash(c, 0, neg, 2); CGContextSetLineDash(c, 0, zero, 2); CGContextMoveToPoint(c, 0, 2.5); CGContextAddLineToPoint(c, 8, 2.5); CGContextStrokePath(c); dump("dash.zero", c);
+    CGContextSetLineDash(c, 0, z2, 2); CGContextMoveToPoint(c, 0, 0.5); CGContextAddLineToPoint(c, 8, 0.5); CGContextStrokePath(c); dump("dash.z2", c);
+    CGContextRelease(c);
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -860,6 +886,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "paths")) paths();
     if (all || !strcmp(which, "colors")) colors();
     if (all || !strcmp(which, "images")) images();
+    if (all || !strcmp(which, "dashes")) dashes();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
     fprintf(stderr, "OVERRIDE %s calls=%lu\n", calls ? "ours-loaded" : "apple-only", calls ? *calls : 0UL);
