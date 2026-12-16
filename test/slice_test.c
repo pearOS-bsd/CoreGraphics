@@ -1181,6 +1181,24 @@ static void gradprobe5(void) {
     CGColorSpaceRelease(rgb);
 }
 
+/* the dither pattern of constant-colour gradients along other axes: vertical, reversed, diagonal */
+static void ditherprobe3(void) {
+    const CGBitmapInfo bi = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    static const double ax[3][4] = {{0, 0, 0, 16}, {16, 0, 0, 0}, {0, 0, 16, 16}};
+    static const char *nm[3] = {"v", "r", "d"};
+    for (int k = 0; k < 3; k++) for (int j = 0; j < 256; j += (k ? 4 : 1)) {
+        double f = (j + 0.5) / 256;
+        CGFloat comp[] = {(100 + f) / 255, (100 + f) / 255, (100 + f) / 255, 1, (100 + f) / 255, (100 + f) / 255, (100 + f) / 255, 1};
+        CGGradientRef g = CGGradientCreateWithColorComponents(rgb, comp, NULL, 2);
+        CGContextRef c = mk(16, 16, 0, bi);
+        CGContextDrawLinearGradient(c, g, CGPointMake(ax[k][0], ax[k][1]), CGPointMake(ax[k][2], ax[k][3]), 3);
+        char tag[64]; sprintf(tag, "dr.%s.j%d", nm[k], j); dump(tag, c);
+        CGGradientRelease(g); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(rgb);
+}
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1199,6 +1217,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "gradprobe3")) gradprobe3();
     if (all || !strcmp(which, "gradprobe4")) gradprobe4();
     if (all || !strcmp(which, "gradprobe5")) gradprobe5();
+    if (all || !strcmp(which, "ditherprobe3")) ditherprobe3();
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
     fprintf(stderr, "OVERRIDE %s calls=%lu\n", calls ? "ours-loaded" : "apple-only", calls ? *calls : 0UL);
