@@ -195,15 +195,24 @@ PCG_EXPORT pcg_rect PCG(CGPathGetBoundingBox)(pcg_path_ref p) {
     return (pcg_rect){{x0, y0}, {x1 - x0, y1 - y0}};
 }
 static void extent(pcg_float p0, pcg_float p1, pcg_float p2, pcg_float p3, pcg_float *lo, pcg_float *hi) {
-    /* cubic extrema: derivative a t^2 + b t + c */
-    pcg_float a = -p0 + 3 * p1 - 3 * p2 + p3, b = 2 * (p0 - 2 * p1 + p2), c = p1 - p0;
+    /* cubic extrema: derivative A t^2 + B t + C in the power basis.  Measured against Apple (low bits of the bounding boxes,
+     * 6 curves): roots by the numerically stable quadratic formula (q / A and C / q), value by Horner's rule. */
+    pcg_float a = -p0 + 3 * p1 - 3 * p2 + p3, b = 3 * (p0 - 2 * p1 + p2), c = 3 * (p1 - p0);
+    pcg_float A = 3 * a, B = 2 * b, C = c;
     pcg_float ts[2]; int nt = 0;
-    if (fabs(a) < 1e-12) { if (b != 0) ts[nt++] = -c / b; }
-    else { pcg_float d = b * b - 4 * a * c; if (d >= 0) { pcg_float sq = sqrt(d); ts[nt++] = (-b + sq) / (2 * a); ts[nt++] = (-b - sq) / (2 * a); } }
+    if (fabs(A) < 1e-12) { if (B != 0) ts[nt++] = -C / B; }
+    else {
+        pcg_float d = B * B - 4 * A * C;
+        if (d >= 0) {
+            pcg_float sq = sqrt(d), q = -0.5 * (B + (B < 0 ? -sq : sq));
+            ts[nt++] = q / A;
+            if (q != 0) ts[nt++] = C / q;
+        }
+    }
     for (int i = 0; i < nt; i++) {
         pcg_float t = ts[i];
         if (t <= 0 || t >= 1) continue;
-        pcg_float u = 1 - t, v = u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+        pcg_float v = ((a * t + b) * t + c) * t + p0;
         if (v < *lo) *lo = v;
         if (v > *hi) *hi = v;
     }
