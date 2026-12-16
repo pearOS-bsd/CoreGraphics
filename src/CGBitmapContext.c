@@ -689,7 +689,7 @@ PCG_EXPORT void PCG(CGContextSetStrokeColorWithColor)(pcg_context_ref c, pcg_col
 /* Apple dithers gradient pixels with a fixed 16 x 16 threshold matrix (a permutation of 1..256), read off 256 fractional
  * steps of a constant colour (test ditherprobe2; the same for all channels, indexed by device pixel x & 15, row & 15).
  * The byte is floor(value * 255 + (rank - 0.5) / 256). */
-static const unsigned char dither16[16][16] = {
+static const unsigned short dither16[16][16] = {
     245, 189,  17, 151, 108, 200, 157, 244, 119, 177,  47, 155, 203,   8, 137, 217,
     159,  65, 133, 250, 218,  73,  28, 136,   4,  99, 238, 111,  39, 181, 105,  79,
      43, 207,  93,  52,   6, 185, 113, 230, 206,  54, 145, 221,  85, 255, 197,  29,
@@ -737,11 +737,16 @@ PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient
     if (!g) return;
     pcg_affine inv = PCG(CGAffineTransformInvert)(c->gs->ctm);
     double dx = end.x - start.x, dy = end.y - start.y, len2 = dx * dx + dy * dy;
+    /* Apple samples the gradient from a lookup table of K cells along the axis (K = device length + 14, measured for
+     * lengths 32..512): the colour of a pixel is the colour at the centre of its cell; outside the axis it is the end colour */
+    pcg_point ds = PCG(CGPointApplyAffineTransform)(start, c->gs->ctm), de = PCG(CGPointApplyAffineTransform)(end, c->gs->ctm);
+    double ldev = sqrt((de.x - ds.x) * (de.x - ds.x) + (de.y - ds.y) * (de.y - ds.y)), K = floor(ldev + 0.5) + 14;
     for (long y = 0; y < (long)c->h; y++) for (long x = 0; x < (long)c->w; x++) {
         pcg_point p = PCG(CGPointApplyAffineTransform)((pcg_point){x + 0.5, y + 0.5}, inv);
         double t = len2 > 0 ? ((p.x - start.x) * dx + (p.y - start.y) * dy) / len2 : 0;
         if (t < 0) { if (!(options & 1)) continue; t = 0; }
         if (t > 1) { if (!(options & 2)) continue; t = 1; }
+        else if (t > 0) { double j = floor(t * K); if (j > K - 1) j = K - 1; t = (j + 0.5) / K; }
         grad_pixel(c, g, t, x, y);
     }
 }
