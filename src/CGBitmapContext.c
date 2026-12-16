@@ -595,17 +595,28 @@ static void img_px(const struct pcg_image *im, size_t x, size_t y, unsigned out[
  * same 2-tap interpolation when the picture is enlarged or reduced up to 2x; the position between two source pixel
  * centres is rounded to 1/8 and the weights of the lower pixel are 255 240 224 192 128 63 31 15 0 (of 255).  The sample
  * outside the picture is the edge pixel.  Reductions above 2x take the nearest pixel (floor). */
-static const unsigned wlow[9] = {255, 240, 224, 192, 128, 63, 31, 15, 0};
-static void axis_taps(double p, long n, long *a, long *b, unsigned *w, bool nearest, bool down) {
-    double sx = p - 0.5;
-    if (nearest) { long i = (long)floor(p); i = i < 0 ? 0 : i >= n ? n - 1 : i; *a = *b = i; *w = 255; return; }
-    double fl = floor(sx);
-    int k = (int)floor((sx - fl) * 8 + 0.5);
+static unsigned lerp8(unsigned L, unsigned U, int k) { /* k 0..8; 4 = below the middle, 9 = exactly in the middle or above */
+    if (k <= 0) return L;
+    if (k == 8) return U;
+    /* measured (4800 of 4800 values of the 2D impulse probes): the nearer pixel moved towards the farther one by
+     * |difference| >> n, n = 4 3 2 1 for a position 1/8 1/4 3/8 1/2 from the nearer pixel's centre.  Colours that are not
+     * 0 or 255 differ by 1 in about 2 of 32 values (Apple seems to keep more bits): known difference. */
+    int d = k <= 4 ? k : k == 9 ? 4 : 8 - k, n = 5 - d;
+    unsigned N = k <= 4 ? L : U, F = k <= 4 ? U : L;
+    return F >= N ? N + ((F - N) >> n) : N - ((N - F) >> n);
+}
+/* taps of one axis: pixel indices of the lower and upper neighbour and the position step k in 1/8; the vertical axis is
+ * measured from the bottom of the picture (Apple's user space has y up), which decides the rounding of ties */
+static void axis_taps(double p, long n, bool flip, long *lo, long *up, int *k, bool nearest) {
+    if (nearest) { long i = (long)floor(p); i = i < 0 ? 0 : i >= n ? n - 1 : i; *lo = *up = i; *k = 0; return; }
+    if (flip) p = (double)n - p;
+    double sx = p - 0.5, fl = floor(sx);
+    *k = (int)floor((sx - fl) * 8 + 0.5);
+    if (*k == 4 && (flip ? sx - fl > 0.5 : sx - fl >= 0.5)) *k = 9;
     long i0 = (long)fl, i1 = i0 + 1;
-    *w = wlow[k];
-    if (down && k == 4) *w = 127;
-    *a = i0 < 0 ? 0 : i0 >= n ? n - 1 : i0;
-    *b = i1 < 0 ? 0 : i1 >= n ? n - 1 : i1;
+    if (flip) { i0 = n - 1 - i0; i1 = n - 1 - i1; }
+    *lo = i0 < 0 ? 0 : i0 >= n ? n - 1 : i0;
+    *up = i1 < 0 ? 0 : i1 >= n ? n - 1 : i1;
 }
 PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_image_ref im) {
     PCG_CALL();
@@ -622,9 +633,11 @@ PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_im
     pcg_rect box = PCG(CGRectApplyAffineTransform)((pcg_rect){{0, 0}, {(pcg_float)im->w, (pcg_float)im->h}}, m);
     pcg_rect qbox = quant(box);
     double rx = hypot(inv.a, inv.b), ry = hypot(inv.c, inv.d);
-    bool none = g->iq == 1, nx = none || rx > 2, ny = none || ry > 2, dx = rx > 1, dy = ry > 1;
+    bool none = g->iq == 1, nx = none || rx > 2, ny = none || ry > 2;
     long x0 = (long)floor(fmax(box.origin.x, 0)), y0 = (long)floor(fmax(box.origin.y, 0));
     long x1 = (long)ceil(fmin(box.origin.x + box.size.width, (pcg_float)c->w)), y1 = (long)ceil(fmin(box.origin.y + box.size.height, (pcg_float)c->h));
+    long long sfx = (long long)(inv.a * 65536.0), sfy = (long long)(inv.d * 65536.0);
+    long long bfx = (long long)((0.5 * inv.a + inv.tx) * 65536.0), bfy = (long long)((0.5 * inv.d + inv.ty) * 65536.0);
     float A = (float)g->alpha;
     for (long y = y0; y < y1; y++) {
         uint8_t *row = (uint8_t *)c->data + (size_t)y * c->bpr;
@@ -632,18 +645,21 @@ PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_im
             unsigned cc = cover8(g->clip, x, y), cov = 255;
             if (!cc) continue;
             pcg_point s = PCG(CGPointApplyAffineTransform)((pcg_point){x + 0.5, y + 0.5}, inv);
+            if (aligned) { /* the position is stepped in 16.16 fixed point, truncated (measured: a tie at 2.5x falls below) */
+                s.x = (double)((long long)x * sfx + bfx) / 65536.0; s.y = (double)((long long)y * sfy + bfy) / 65536.0;
+            }
             if (aligned) cov = cover8(qbox, x, y);
             else if (s.x < 0 || s.y < 0 || s.x >= (pcg_float)im->w || s.y >= (pcg_float)im->h) cov = 0;
             if (!cov) continue;
-            long xa, xb, ya, yb; unsigned wx, wy;
-            axis_taps(s.x, (long)im->w, &xa, &xb, &wx, nx, dx);
-            axis_taps(s.y, (long)im->h, &ya, &yb, &wy, ny, dy);
+            long xa, xb, ya, yb; int kx, ky;
+            axis_taps(s.x, (long)im->w, false, &xa, &xb, &kx, nx);
+            axis_taps(s.y, (long)im->h, true, &ya, &yb, &ky, ny);
             unsigned p00[4], p10[4], p01[4], p11[4], v[4];
             img_px(im, (size_t)xa, (size_t)ya, p00); img_px(im, (size_t)xb, (size_t)ya, p10);
             img_px(im, (size_t)xa, (size_t)yb, p01); img_px(im, (size_t)xb, (size_t)yb, p11);
-            for (int k = 0; k < 4; k++) {
-                unsigned top = (wx * p00[k] + (255 - wx) * p10[k] + 127) / 255, bot = (wx * p01[k] + (255 - wx) * p11[k] + 127) / 255;
-                v[k] = (wy * top + (255 - wy) * bot + 127) / 255;
+            for (int q = 0; q < 4; q++) {
+                unsigned l = lerp8(p00[q], p01[q], ky), u = lerp8(p10[q], p11[q], ky); /* vertical pass first */
+                v[q] = lerp8(l, u, kx);
             }
             unsigned a = rnd32(v[3] * A), cr = rnd32(v[0] * A), cg = rnd32(v[1] * A), cb = rnd32(v[2] * A);
             if (c->model == CS_GRAY) { /* luminance of the straight colour, then premultiplied again (measured on translucent pixels) */
@@ -652,16 +668,7 @@ PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_im
                 cr = rnd32((float)(to_gray(d) * (float)a));
             }
             unsigned sc = cov == 255 ? cc : cov * cc / 255;
-            if (sc != 255) {
-                static int var = -1; if (var < 0) { const char *e = getenv("PCGV"); var = e ? atoi(e) : 1; }
-                float f = sc / 255.0f;
-                switch (var) {
-                case 0: a = a * sc / 255; cr = cr * sc / 255; cg = cg * sc / 255; cb = cb * sc / 255; break;
-                case 1: a = (a * sc + 127) / 255; cr = (cr * sc + 127) / 255; cg = (cg * sc + 127) / 255; cb = (cb * sc + 127) / 255; break;
-                case 2: a = rnd32(a * f); cr = rnd32(cr * f); cg = rnd32(cg * f); cb = rnd32(cb * f); break;
-                case 3: { unsigned a2 = rnd32(a * f); cr = (unsigned)(cr * f); cg = (unsigned)(cg * f); cb = (unsigned)(cb * f); a = a2; break; }
-                }
-            }
+            if (sc != 255) { a = (a * sc + 127) / 255; cr = (cr * sc + 127) / 255; cg = (cg * sc + 127) / 255; cb = (cb * sc + 127) / 255; }
             unsigned keep = 255 - a, o;
             uint8_t *p = row + (size_t)x * c->bpp;
             if (c->model == CS_GRAY) { o = cr + div255(p[0] * keep); p[0] = o > 255 ? 255 : o; continue; }
