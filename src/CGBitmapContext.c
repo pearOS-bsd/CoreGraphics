@@ -935,7 +935,7 @@ static void linear_raw(pcg_context_ref c, pcg_gradient_ref g, pcg_point start, p
         pcg_point p = PCG(CGPointApplyAffineTransform)((pcg_point){x + 0.5, y + 0.5}, inv);
         double t = len2 > 0 ? ((p.x - start.x) * dx + (p.y - start.y) * dy) / len2 : 0;
         if (t < 0) { if (!(options & 1)) continue; t = 0; }
-        if (t > 1) { if (!(options & 2)) continue; t = 1; }
+        if (t > 1 - 1e-12) { if (!(options & 2)) continue; t = 1; } /* measured: the end itself is outside */
         else if (t > 0) { double j = floor(t * K - 0.002);
             if (j < 0) j = 0; if (j > K - 1) j = K - 1; t = (j + 0.5) / K; }
         grad_pixel(c, g, t, x, y);

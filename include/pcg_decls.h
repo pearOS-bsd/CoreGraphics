@@ -341,6 +341,12 @@ PCG_EXPORT pcg_image_ref PCG(CGImageCreateCopy)(pcg_image_ref src);
 PCG_EXPORT pcg_image_ref PCG(CGImageCreateCopyWithColorSpace)(pcg_image_ref src, pcg_colorspace_ref cs);
 PCG_EXPORT pcg_image_ref PCG(CGImageMaskCreate)(size_t w, size_t h, size_t bpc, size_t bpp, size_t bpr, pcg_provider_ref prov, const pcg_float *decode, bool interpolate);
 PCG_EXPORT pcg_image_ref PCG(CGImageCreateWithMask)(pcg_image_ref src, pcg_image_ref mask);
+PCG_EXPORT pcg_shading_ref PCG(CGShadingCreateAxial)(pcg_colorspace_ref cs, pcg_point start, pcg_point end, pcg_function_ref f, bool es, bool ee);
+PCG_EXPORT pcg_shading_ref PCG(CGShadingCreateRadial)(pcg_colorspace_ref cs, pcg_point start, pcg_float r0, pcg_point end, pcg_float r1, pcg_function_ref f, bool es, bool ee);
+PCG_EXPORT pcg_shading_ref PCG(CGShadingRetain)(pcg_shading_ref s);
+PCG_EXPORT void PCG(CGShadingRelease)(pcg_shading_ref s);
+PCG_EXPORT unsigned long PCG(CGShadingGetTypeID)(void);
+PCG_EXPORT void PCG(CGContextDrawShading)(pcg_context_ref c, pcg_shading_ref shading);
 extern const pcg_point PCG(CGPointZero); extern const pcg_size PCG(CGSizeZero); extern const pcg_rect PCG(CGRectZero);
 extern const pcg_rect PCG(CGRectNull); extern const pcg_rect PCG(CGRectInfinite); extern const pcg_affine PCG(CGAffineTransformIdentity);
 #endif

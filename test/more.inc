@@ -330,3 +330,21 @@ static void shadows(void) {
     }
     CGColorSpaceRelease(cs); CGColorSpaceRelease(gcs);
 }
+
+static void fn_eval4(void *info, const CGFloat *in, CGFloat *out) { (void)info; out[0] = in[0] / 4; out[1] = 2 - in[0] / 3; out[2] = 0.5; out[3] = in[0] / 8 + 0.25; }
+static void shadings(void) {
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGFloat dom[2] = {2, 6}, rng[8] = {0, 1, 0.2, 0.9, 0, 1, 0, 1};
+    CGFunctionCallbacks cb = {0, fn_eval4, NULL};
+    for (int v = 0; v < 5; v++) {
+        CGFunctionRef f = CGFunctionCreate(NULL, 1, dom, 4, v == 1 ? NULL : rng, &cb);
+        CGShadingRef sh = v < 3 ? CGShadingCreateAxial(rgb, CGPointMake(4, 3), CGPointMake(30, 21), f, v == 2, v == 2)
+                                : CGShadingCreateRadial(rgb, CGPointMake(14, 15), 2, CGPointMake(20, 17), 13, f, v == 4, v == 4);
+        CGContextRef c = mk(36, 32, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        if (v == 2) { CGContextClipToRect(c, CGRectMake(3, 3, 28, 22)); CGContextScaleCTM(c, 0.8, 1.2); CGContextSetAlpha(c, 0.7); }
+        char t[48]; sprintf(t, "shd.v%d.ok", v); pb(t, sh != NULL);
+        CGContextDrawShading(c, sh); sprintf(t, "shd.v%d", v); dump(t, c);
+        CGContextRelease(c); CGShadingRelease(sh); CGFunctionRelease(f);
+    }
+    CGColorSpaceRelease(rgb);
+}

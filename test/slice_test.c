@@ -1501,10 +1501,8 @@ static void events(void) {
     { CGEventRef x = CGEventCreateScrollWheelEvent2(NULL, 1, 2, 3, -5, 0); const void *d = CGEventCreateData(NULL, x); pb("ev.datas.len", (int)th_datalen(d)); if (d) hex("ev.datas", th_databytes(d), (size_t)th_datalen(d)); }
 #endif
 }
-#ifdef PCG_APPLE_TEST
 static int eval_calls;
 static void fn_eval3(void *info, const CGFloat *in, CGFloat *out) { (void)info; eval_calls++; out[0] = in[0]; out[1] = in[0] < 0.5 ? 2 * in[0] : 2 - 2 * in[0]; out[2] = 1 - in[0]; }
-#endif
 
 /* CGFunction and CGDataConsumer lifecycle, argument checks, type ids */
 static int fn_rel, dc_rel; static size_t dc_put;
@@ -1541,8 +1539,7 @@ static void objs(void) {
     /* NULL callbacks crash inside Apple's CGDataConsumerCreate, so that case is not asked */
     pb("obj.typeids.differ", CGFunctionGetTypeID() != CGDataConsumerGetTypeID());
     (void)dc_put;
-#ifdef PCG_APPLE_TEST
-    /* Apple only for now: shadings (axial and radial) through a function, to learn the sampling before ours draws them */
+    /* shadings (axial and radial) through a function */
     CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
     CGFloat dom1[2] = {0, 1}, rng3[6] = {0, 1, 0, 1, 0, 1};
     struct { const char *n; int radial; double x0, y0, r0, x1, y1, r1; int es, ee; } S[] = {
@@ -1559,7 +1556,6 @@ static void objs(void) {
         sprintf(t, "shade.%s.evalcalls", S[i].n); pb(t, eval_calls);
         CGContextRelease(c); CGShadingRelease(sh); CGFunctionRelease(f);
     }
-#endif
 }
 
 #include "more.inc"
@@ -1599,6 +1595,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "layers")) layers();
     if (all || !strcmp(which, "applyblock")) applyblock();
     if (all || !strcmp(which, "shadows")) shadows();
+    if (all || !strcmp(which, "shadings")) shadings();
     if (!strcmp(which, "events")) events(); /* not in "all": the CI runs it on its own, a crash there must not lose the rest */
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
