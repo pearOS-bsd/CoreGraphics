@@ -272,3 +272,61 @@ static void applyblock(void) {
     CGPathRelease(p);
 #endif
 }
+
+/* shadows: offset, blur radius, colours, alphas, clip, layers, images, gradients */
+static void shadows(void) {
+    const unsigned info = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    static const double blur[] = {0, 0.49, 0.5, 1, 1.49, 2, 2.2, 3, 4, 6, 10, 16};
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB(), gcs = CGColorSpaceCreateDeviceGray();
+    char t[48];
+    for (int i = 0; i < 12; i++) {
+        CGContextRef c = mk(64, 40, 0, info);
+        CGContextSetShadow(c, CGSizeMake(28, -3), blur[i]);
+        CGContextSetRGBFillColor(c, 0.2, 0.6, 0.9, 1); CGContextFillRect(c, CGRectMake(6, 12, 13, 14));
+        CGContextFillRect(c, CGRectMake(22, 30, 1, 1));
+        sprintf(t, "sh.blur%d", i); dump(t, c); CGContextRelease(c);
+    }
+    for (int v = 0; v < 18; v++) {
+        CGContextRef c = mk(48, 32, 0, info);
+        CGFloat comps[4] = {0.8, 0.3, 0.1, 0.7};
+        CGColorRef col = CGColorCreate(cs, comps);
+        CGContextSetRGBFillColor(c, 0.9, 0.9, 0.9, 1);
+        if (v & 1) CGContextFillRect(c, CGRectMake(0, 0, 48, 32));
+        if (v == 6) CGContextClipToRect(c, CGRectMake(14, 4, 20, 20));
+        if (v == 7) CGContextScaleCTM(c, 2, 2);
+        CGContextSetShadowWithColor(c, v == 7 ? CGSizeMake(8, 5) : CGSizeMake(7, 5), 3, v == 8 ? NULL : col);
+        if (v == 9) CGContextSetAlpha(c, 0.6);
+        CGContextSetRGBFillColor(c, 0.1, 0.7, 0.2, v == 10 ? 0.4 : 1);
+        CGContextSetRGBStrokeColor(c, 0.1, 0.2, 0.9, v == 14 ? 0.5 : 1); CGContextSetLineWidth(c, 3);
+        if (v < 4 || (v > 5 && v < 11)) CGContextFillRect(c, CGRectMake(5.3, 6, 9.4, 8));
+        if (v == 4 || v == 5) CGContextFillEllipseInRect(c, CGRectMake(5, 5, 16, 14));
+        if (v == 11) { CGContextBeginTransparencyLayer(c, NULL); CGContextFillRect(c, CGRectMake(5, 6, 9, 8)); CGContextFillRect(c, CGRectMake(10, 10, 9, 8)); CGContextEndTransparencyLayer(c); }
+        if (v == 12 || v == 13) { CGContextMoveToPoint(c, 5, 5); CGContextAddLineToPoint(c, 25, 9); CGContextAddLineToPoint(c, 9, 20); if (v == 13) CGContextStrokePath(c); else { CGContextClosePath(c); CGContextDrawPath(c, 3); } }
+        if (v == 14) CGContextStrokeRect(c, CGRectMake(5, 6, 12, 10));
+        if (v == 15) CGContextClearRect(c, CGRectMake(5, 6, 12, 10));
+        if (v == 16) {
+            static unsigned char px[16] = {255, 0, 0, 255, 100, 0, 0, 100, 0, 0, 0, 0, 0, 0, 255, 255};
+            CGDataProviderRef pr = CGDataProviderCreateWithData(NULL, px, 16, NULL);
+            CGImageRef im = CGImageCreate(4, 1, 8, 32, 16, cs, kCGImageAlphaPremultipliedLast, pr, NULL, 0, 0);
+            CGContextSetInterpolationQuality(c, 1); CGContextDrawImage(c, CGRectMake(4, 5, 16, 9), im);
+            CGImageRelease(im); CGDataProviderRelease(pr);
+        }
+        if (v == 17) {
+            CGFloat gc[8] = {1, 0, 0, 1, 0, 0, 1, 0.3};
+            CGGradientRef g = CGGradientCreateWithColorComponents(cs, gc, NULL, 2);
+            CGContextClipToRect(c, CGRectMake(4, 4, 16, 12));
+            CGContextDrawLinearGradient(c, g, CGPointMake(4, 4), CGPointMake(20, 4), 0);
+            CGGradientRelease(g);
+        }
+        sprintf(t, "sh.v%d", v); dump(t, c);
+        CGColorRelease(col); CGContextRelease(c);
+    }
+    { /* gray destination */
+        CGContextRef c = CGBitmapContextCreate(NULL, 32, 24, 8, 32, gcs, 0);
+        CGContextSetGrayFillColor(c, 1, 1); CGContextFillRect(c, CGRectMake(0, 0, 32, 24));
+        CGContextSetShadow(c, CGSizeMake(6, -4), 4);
+        CGContextSetGrayFillColor(c, 0.5, 1); CGContextFillRect(c, CGRectMake(5, 8, 12, 10));
+        dump("sh.gray", c); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(cs); CGColorSpaceRelease(gcs);
+}

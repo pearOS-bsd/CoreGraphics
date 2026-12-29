@@ -1598,6 +1598,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "masks")) masks();
     if (all || !strcmp(which, "layers")) layers();
     if (all || !strcmp(which, "applyblock")) applyblock();
+    if (all || !strcmp(which, "shadows")) shadows();
     if (!strcmp(which, "events")) events(); /* not in "all": the CI runs it on its own, a crash there must not lose the rest */
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");

@@ -17,6 +17,7 @@ struct gstate {
     pcg_rect clip;    /* device space, pixels, y down */
     pcg_rect box;     /* bounding box of the clip, device space; CGRectNull when empty (what GetClipBoundingBox reports) */
     int blend; int iq;
+    bool shadow; pcg_size soff; pcg_float sblur, scolor[4]; /* offset and blur are in base space; colour straight r g b a */
     bool noaa, noaa_allowed; /* SetShouldAntialias(false), SetAllowsAntialiasing(false) */
     pcg_float flatness;
     signed char fsp, ssp; /* fill/stroke colour space as set: 0 initial (DeviceGray), 1 gray, 2 rgb */
@@ -235,7 +236,7 @@ static void blend_px(struct pcg_context *c, uint8_t *p, const struct src *s, uns
     o = sa + div255(p[c->off_a] * keep); p[c->off_a] = o > 255 ? 255 : o;
 }
 static bool no_aa(const struct pcg_context *c) { return c->gs->noaa || c->gs->noaa_allowed; }
-static void paint(struct pcg_context *c, pcg_rect d, bool clear, bool stroke) {
+static void paint_raw(struct pcg_context *c, pcg_rect d, bool clear, bool stroke) {
     d = quant(d);
     long x0 = (long)floor(fmax(d.origin.x, 0)), y0 = (long)floor(fmax(d.origin.y, 0));
     long x1 = (long)ceil(fmin(d.origin.x + d.size.width, (pcg_float)c->w)), y1 = (long)ceil(fmin(d.origin.y + d.size.height, (pcg_float)c->h));
@@ -251,6 +252,131 @@ static void paint(struct pcg_context *c, pcg_rect d, bool clear, bool stroke) {
             blend_px(c, row + (size_t)x * c->bpp, &s, cov8, cv);
         }
     }
+}
+/* ---- shadows ----
+ * Measured on macOS 26.7.2 (research probes of 2026-12-29):
+ *   the offset and the blur are in base space (the CTM does not scale them); the offset is rounded to whole pixels;
+ *   the blur is a separable Gaussian of radius r = ceil(blur) (none below 0.5), sigma = r / 2, sampled and normalised,
+ *   computed with full precision and rounded once: cov8;
+ *   source alpha sa = round(shadow alpha * object colour alpha * context alpha * 255), colour round(c * that * 255);
+ *   shadow pixel = floor(cov8 * source / 255), composited under the object with the object's blend mode and the clip. */
+struct shpass {
+    void *data; size_t w, h, bpr, bpp; int model, off_a, off_r, off_g, off_b;
+    int r; long ox, oy; float obja;
+    pcg_point *keep; /* the path points before the shift */
+};
+static int shadow_radius(pcg_float blur) { return !(blur >= 0.5) ? 0 : blur > 1000 ? 1000 : (int)ceil(blur); }
+/* paint the shadow of the alpha values a (one byte every `step`, `stride` per row, sw x sh): destination pixel (x, y)
+ * takes the alpha around (x - ox, y - oy) */
+static void shadow_composite(struct pcg_context *c, const uint8_t *a, size_t stride, size_t step, long sw, long sh, long ox, long oy, float obja, bool clear) {
+    struct gstate *g = c->gs;
+    int r = shadow_radius(g->sblur), n = 2 * r + 1;
+    /* bounding box of what was drawn */
+    long bx0 = sw, by0 = sh, bx1 = 0, by1 = 0;
+    for (long y = 0; y < sh; y++)
+        for (long x = 0; x < sw; x++)
+            if (a[(size_t)y * stride + (size_t)x * step]) { if (x < bx0) bx0 = x; if (x >= bx1) bx1 = x + 1; if (y < by0) by0 = y; if (y >= by1) by1 = y + 1; }
+    if (bx1 <= bx0) return;
+    long x0 = bx0 + ox - r, x1 = bx1 + ox + r, y0 = by0 + oy - r, y1 = by1 + oy + r;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > (long)c->w) x1 = (long)c->w;
+    if (y1 > (long)c->h) y1 = (long)c->h;
+    if (x1 <= x0 || y1 <= y0) return;
+    long dw = x1 - x0, rows = y1 - y0 + 2 * r;
+    double *k = malloc((size_t)n * sizeof *k), *tmp = calloc((size_t)dw * (size_t)rows, sizeof *tmp), sum = 0;
+    if (!k || !tmp) { free(k); free(tmp); return; }
+    for (int i = -r; i <= r; i++) { k[i + r] = r ? exp(-(double)i * i / (2.0 * (r / 2.0) * (r / 2.0))) : 1; sum += k[i + r]; }
+    for (int i = 0; i < n; i++) k[i] /= sum;
+    for (long j = 0; j < rows; j++) { /* horizontal pass */
+        long sy = y0 - r + j - oy;
+        if (sy < by0 || sy >= by1) continue;
+        const uint8_t *line = a + (size_t)sy * stride;
+        for (long x = 0; x < dw; x++) {
+            long sx = x0 + x - ox, lo = sx - r < bx0 ? bx0 : sx - r, hi = sx + r >= bx1 ? bx1 - 1 : sx + r;
+            double v = 0;
+            for (long i = lo; i <= hi; i++) v += line[(size_t)i * step] * k[i - sx + r];
+            tmp[j * dw + x] = v;
+        }
+    }
+    float A = (float)g->scolor[3] * obja;
+    float col[3] = {(float)g->scolor[0], (float)g->scolor[1], (float)g->scolor[2]};
+    if (c->model == CS_GRAY) col[0] = to_gray(g->scolor);
+    if (clear) { A = 1; col[0] = col[1] = col[2] = 0; } /* measured: the shadow colour plays no part in ClearRect */
+    unsigned SA = rnd32(A * 255.0f), SR = rnd32((col[0] * A) * 255.0f), SG = rnd32((col[1] * A) * 255.0f), SB = rnd32((col[2] * A) * 255.0f);
+    for (long y = y0; y < y1; y++) for (long x = x0; x < x1; x++) { /* vertical pass and composite */
+        double v = 0;
+        for (int i = 0; i < n; i++) v += tmp[(y - y0 + i) * dw + (x - x0)] * k[i];
+        unsigned cov = (unsigned)(v + 0.5);
+        unsigned cc = clipcov(c, x, y);
+        if (!cov || !cc) continue;
+        unsigned sa = cov * SA / 255, sr = cov * SR / 255, sg = cov * SG / 255, sb = cov * SB / 255;
+        if (cc != 255) { sa = div255(sa * cc); sr = div255(sr * cc); sg = div255(sg * cc); sb = div255(sb * cc); }
+        if (!sa) continue;
+        unsigned keep = !clear && g->blend == 17 ? 255 - cc : 255 - sa, o;
+        uint8_t *p = (uint8_t *)c->data + (size_t)y * c->bpr + (size_t)x * c->bpp;
+        if (clear && c->model != CS_GRAY) { for (int q = 0; q < 4; q++) p[q] = (uint8_t)div255(p[q] * keep); continue; }
+        if (clear) { p[0] = (uint8_t)div255(p[0] * keep); continue; }
+        if (c->model == CS_GRAY) { o = sr + div255(p[0] * keep); p[0] = o > 255 ? 255 : o; continue; }
+        o = sr + div255(p[c->off_r] * keep); p[c->off_r] = o > 255 ? 255 : o;
+        o = sg + div255(p[c->off_g] * keep); p[c->off_g] = o > 255 ? 255 : o;
+        o = sb + div255(p[c->off_b] * keep); p[c->off_b] = o > 255 ? 255 : o;
+        o = sa + div255(p[c->off_a] * keep); p[c->off_a] = o > 255 ? 255 : o;
+    }
+    free(k); free(tmp);
+}
+static void shadow_offset(const struct pcg_context *c, long *ox, long *oy) {
+    *ox = (long)floor(c->gs->soff.width * c->bsx + 0.5);
+    *oy = -(long)floor(c->gs->soff.height * c->bsy + 0.5);
+}
+static void shift_path(struct pcg_context *c, double dx, double dy) {
+    for (int i = 0; c->path && i < c->path->npt; i++) { c->path->pt[i].x += dx; c->path->pt[i].y += dy; }
+}
+/* Redirect drawing into an empty RGBA picture, r pixels larger on each side and moved by the shadow offset, with the
+ * object's colour alpha set aside (obja).  The caller draws once, then calls shadow_end. */
+static bool shadow_begin(struct pcg_context *c, struct shpass *s, float obja) {
+    struct gstate *g = c->gs;
+    if (!g->shadow) return false;
+    s->r = shadow_radius(g->sblur);
+    shadow_offset(c, &s->ox, &s->oy);
+    size_t w = c->w + 2 * (size_t)s->r, h = c->h + 2 * (size_t)s->r;
+    void *fresh = calloc(h, w * 4);
+    struct gstate *t = malloc(sizeof *t);
+    s->keep = c->path && c->path->npt ? malloc((size_t)c->path->npt * sizeof *s->keep) : NULL;
+    if (!fresh || !t || (c->path && c->path->npt && !s->keep)) { free(fresh); free(t); free(s->keep); return false; }
+    s->data = c->data; s->w = c->w; s->h = c->h; s->bpr = c->bpr; s->bpp = c->bpp; s->model = c->model;
+    s->off_a = c->off_a; s->off_r = c->off_r; s->off_g = c->off_g; s->off_b = c->off_b;
+    s->obja = obja * (float)g->alpha;
+    double mx = (double)(s->r + s->ox), my = (double)(s->r + s->oy);
+    /* the picture holds what lands on the canvas after moving by the offset: pixel (X, Y) is canvas (X - r, Y - r) */
+    *t = *g; t->next = g; t->mask = NULL; t->shadow = false; t->alpha = 1; t->fill[3] = 1; t->stroke[3] = 1; t->blend = 0;
+    t->clip = (pcg_rect){{0, 0}, {(pcg_float)w, (pcg_float)h}}; t->box = t->clip;
+    t->ctm.tx += mx; t->ctm.ty += my;
+    if (s->keep) { memcpy(s->keep, c->path->pt, (size_t)c->path->npt * sizeof *s->keep); shift_path(c, mx, my); }
+    c->gs = t; c->data = fresh; c->w = w; c->h = h; c->bpr = w * 4; c->bpp = 4; c->model = CS_RGB;
+    c->off_r = 0; c->off_g = 1; c->off_b = 2; c->off_a = 3;
+    return true;
+}
+static void shadow_end(struct pcg_context *c, struct shpass *s, bool clear) {
+    struct gstate *t = c->gs;
+    uint8_t *pic = c->data;
+    long pw = (long)c->w, ph = (long)c->h;
+    c->gs = t->next; free(t);
+    c->data = s->data; c->w = s->w; c->h = s->h; c->bpr = s->bpr; c->bpp = s->bpp; c->model = s->model;
+    c->off_a = s->off_a; c->off_r = s->off_r; c->off_g = s->off_g; c->off_b = s->off_b;
+    if (s->keep) { memcpy(c->path->pt, s->keep, (size_t)c->path->npt * sizeof *s->keep); free(s->keep); }
+    shadow_composite(c, pic + 3, (size_t)pw * 4, 4, pw, ph, -s->r, -s->r, s->obja, clear);
+    free(pic);
+}
+static void paint(struct pcg_context *c, pcg_rect d, bool clear, bool stroke) {
+    struct shpass s;
+    if (shadow_begin(c, &s, clear ? 1 : (float)(stroke ? c->gs->stroke : c->gs->fill)[3])) {
+        d.origin.x += (double)(s.r + s.ox); d.origin.y += (double)(s.r + s.oy);
+        paint_raw(c, d, false, stroke);
+        d.origin.x -= (double)(s.r + s.ox); d.origin.y -= (double)(s.r + s.oy);
+        shadow_end(c, &s, clear);
+    }
+    paint_raw(c, d, clear, stroke);
 }
 static void fill_path(struct pcg_context *c, bool evenodd);
 static double *path_acc(struct pcg_context *c);
@@ -375,7 +501,7 @@ static void composite_acc(struct pcg_context *c, const double *acc, bool evenodd
         }
     }
 }
-static void fill_path(struct pcg_context *c, bool evenodd) {
+static void fill_path_raw(struct pcg_context *c, bool evenodd) {
     struct pcg_path *p = c->path;
     if (!p || !p->n) return;
     /* a lone axis-aligned rectangle takes the rectangle route (measured: coverage of the rectangle fill, not the polygon one) */
@@ -386,7 +512,7 @@ static void fill_path(struct pcg_context *c, bool evenodd) {
         if (axis) {
             pcg_float x0 = fmin(fmin(q[0].x, q[1].x), fmin(q[2].x, q[3].x)), x1 = fmax(fmax(q[0].x, q[1].x), fmax(q[2].x, q[3].x));
             pcg_float y0 = fmin(fmin(q[0].y, q[1].y), fmin(q[2].y, q[3].y)), y1 = fmax(fmax(q[0].y, q[1].y), fmax(q[2].y, q[3].y));
-            paint(c, (pcg_rect){{x0, y0}, {x1 - x0, y1 - y0}}, false, false);
+            paint_raw(c, (pcg_rect){{x0, y0}, {x1 - x0, y1 - y0}}, false, false);
             return;
         }
     }
@@ -394,6 +520,11 @@ static void fill_path(struct pcg_context *c, bool evenodd) {
     if (!acc) return;
     composite_acc(c, acc, evenodd, false);
     free(acc);
+}
+static void fill_path(struct pcg_context *c, bool evenodd) {
+    struct shpass s;
+    if (c->path && shadow_begin(c, &s, (float)c->gs->fill[3])) { fill_path_raw(c, evenodd); shadow_end(c, &s, false); }
+    fill_path_raw(c, evenodd);
 }
 /* accumulation buffer of the current path (device space); NULL when empty */
 static double *path_acc(struct pcg_context *c) {
@@ -454,7 +585,7 @@ static void stroke_sub(struct pcg_context *cx, double *acc, int w, int h, int st
         double x0 = fmin(u[0].x, u[1].x), x1 = fmax(u[0].x, u[1].x), y0 = fmin(u[0].y, u[1].y), y1 = fmax(u[0].y, u[1].y);
         if (u[0].y == u[1].y) { y0 -= hw; y1 += hw; if (cap == 2) { x0 -= hw; x1 += hw; } }
         else { x0 -= hw; x1 += hw; if (cap == 2) { y0 -= hw; y1 += hw; } }
-        paint(cx, (pcg_rect){{x0, y0}, {x1 - x0, y1 - y0}}, false, true);
+        paint_raw(cx, (pcg_rect){{x0, y0}, {x1 - x0, y1 - y0}}, false, true);
         free(u); return;
     }
     int segs = closed ? m : m - 1;
@@ -536,7 +667,7 @@ static void stroke_dashed(struct pcg_context *c, double *acc, int w, int h, int 
     if (on && np > 1) stroke_sub(c, acc, w, h, st, piece, np, false, hw, cap, join, miter);
     free(piece);
 }
-static void stroke_current(struct pcg_context *c) {
+static void stroke_current_raw(struct pcg_context *c) {
     struct pcg_path *p = c->path;
     if (!p || !p->n) return;
     int w = (int)c->w, h = (int)c->h, stride = w + 2;
@@ -570,6 +701,11 @@ static void stroke_current(struct pcg_context *c) {
     free(buf);
     composite_acc(c, acc, false, true);
     free(acc);
+}
+static void stroke_current(struct pcg_context *c) {
+    struct shpass s;
+    if (c->path && shadow_begin(c, &s, (float)c->gs->stroke[3])) { stroke_current_raw(c); shadow_end(c, &s, false); }
+    stroke_current_raw(c);
 }
 PCG_EXPORT void PCG(CGContextStrokePath)(pcg_context_ref c) { PCG_CALL(); stroke_current(c); PCG(CGContextBeginPath)(c); }
 PCG_EXPORT void PCG(CGContextSetLineDash)(pcg_context_ref c, pcg_float phase, const pcg_float *lengths, size_t count) {
@@ -680,6 +816,7 @@ PCG_EXPORT pcg_path_ref PCG(CGContextCopyPath)(pcg_context_ref c) {
 }
 PCG_EXPORT void PCG(CGContextDrawPath)(pcg_context_ref c, int mode) {
     PCG_CALL();
+    /* measured: fill with its shadow first, then stroke with its shadow (the stroke's shadow falls over the fill) */
     if (mode == 0 || mode == 1 || mode == 3 || mode == 4) fill_path(c, mode == 1 || mode == 4);
     if (mode == 2 || mode == 3 || mode == 4) stroke_current(c);
     PCG(CGContextBeginPath)(c);
@@ -754,9 +891,7 @@ static void grad_pixel(struct pcg_context *c, const struct pcg_gradient *g, doub
     if (ca != 1.0f) { s.fa = rnd32((float)s.fa * ca); s.fr = rnd32((float)s.fr * ca); s.fg = rnd32((float)s.fg * ca); s.fb = rnd32((float)s.fb * ca); }
     blend_px(c, (uint8_t *)c->data + (size_t)y * c->bpr + (size_t)x * c->bpp, &s, cc, clipf(c, x, y));
 }
-PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient_ref g, pcg_point start, pcg_point end, unsigned options) {
-    PCG_CALL();
-    if (!g) return;
+static void linear_raw(pcg_context_ref c, pcg_gradient_ref g, pcg_point start, pcg_point end, unsigned options) {
     pcg_affine inv = PCG(CGAffineTransformInvert)(c->gs->ctm);
     double dx = end.x - start.x, dy = end.y - start.y, len2 = dx * dx + dy * dy;
     /* Apple samples the gradient from a lookup table of K cells along the axis (K = 16 * ceil((device length + 2) / 16) - 2,
@@ -807,13 +942,19 @@ PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient
     }
 }
 
+PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient_ref g, pcg_point start, pcg_point end, unsigned options) {
+    PCG_CALL();
+    if (!g) return;
+    struct shpass s;
+    if (shadow_begin(c, &s, 1)) { linear_raw(c, g, start, end, options); shadow_end(c, &s, false); }
+    linear_raw(c, g, start, end, options);
+}
+
 /* Radial gradient: the two circles (c0, r0) and (c1, r1) as in CoreGraphics: a pixel takes the colour of the largest s whose
  * circle (centre c0 + s (c1 - c0), radius r0 + s (r1 - r0) >= 0) passes through it; s outside [0, 1] only with the extend options
  * (1 before the start, 2 after the end). The lookup-table cell rule of the linear gradient is applied to s with
  * K from the extent of the circle family and the dither rules: fitted on gradprobe6 (see below). */
-PCG_EXPORT void PCG(CGContextDrawRadialGradient)(pcg_context_ref c, pcg_gradient_ref g, pcg_point sc, pcg_float sr, pcg_point ec, pcg_float er, unsigned options) {
-    PCG_CALL();
-    if (!g) return;
+static void radial_raw(pcg_context_ref c, pcg_gradient_ref g, pcg_point sc, pcg_float sr, pcg_point ec, pcg_float er, unsigned options) {
     pcg_affine inv = PCG(CGAffineTransformInvert)(c->gs->ctm);
     double cdx = ec.x - sc.x, cdy = ec.y - sc.y, dr = er - sr;
     double A = cdx * cdx + cdy * cdy - dr * dr;
@@ -862,6 +1003,14 @@ PCG_EXPORT void PCG(CGContextDrawRadialGradient)(pcg_context_ref c, pcg_gradient
         else if (t > 0) { double j = floor(t * K - 0.002); if (j < 0) j = 0; if (j > K - 1) j = K - 1; t = (j + 0.5) / K; }
         grad_pixel(c, g, t, x, y);
     }
+}
+
+PCG_EXPORT void PCG(CGContextDrawRadialGradient)(pcg_context_ref c, pcg_gradient_ref g, pcg_point sc, pcg_float sr, pcg_point ec, pcg_float er, unsigned options) {
+    PCG_CALL();
+    if (!g) return;
+    struct shpass s;
+    if (shadow_begin(c, &s, 1)) { radial_raw(c, g, sc, sr, ec, er, options); shadow_end(c, &s, false); }
+    radial_raw(c, g, sc, sr, ec, er, options);
 }
 
 /* ---- images ---- */
@@ -949,9 +1098,7 @@ static void axis_taps(double p, long n, bool flip, long *lo, long *up, int *k, b
     *lo = i0 < 0 ? 0 : i0 >= n ? n - 1 : i0;
     *up = i1 < 0 ? 0 : i1 >= n ? n - 1 : i1;
 }
-PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_image_ref im) {
-    PCG_CALL();
-    if (!im || (im->bpc != 8 && !im->mask)) return;
+static void image_raw(pcg_context_ref c, pcg_rect rect, pcg_image_ref im) {
     struct gstate *g = c->gs;
     pcg_affine t = g->ctm;
     rect = PCG(CGRectStandardize)(rect);
@@ -1021,6 +1168,14 @@ PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_im
     }
 }
 
+PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_image_ref im) {
+    PCG_CALL();
+    if (!im || (im->bpc != 8 && !im->mask)) return;
+    struct shpass s;
+    if (shadow_begin(c, &s, im->mask ? (float)c->gs->fill[3] : 1)) { image_raw(c, rect, im); shadow_end(c, &s, false); }
+    image_raw(c, rect, im);
+}
+
 /* ---- round 5: space conversion, colours by components, line helpers, text state ---- */
 PCG_EXPORT pcg_affine PCG(CGContextGetUserSpaceToDeviceSpaceTransform)(pcg_context_ref c) { PCG_CALL(); return c->gs->ctm; }
 PCG_EXPORT pcg_point PCG(CGContextConvertPointToDeviceSpace)(pcg_context_ref c, pcg_point p) { PCG_CALL(); return PCG(CGPointApplyAffineTransform)(p, c->gs->ctm); }
@@ -1066,6 +1221,26 @@ PCG_EXPORT pcg_point PCG(CGContextGetTextPosition)(pcg_context_ref c) { PCG_CALL
 PCG_EXPORT void PCG(CGContextSetTextDrawingMode)(pcg_context_ref c, int mode) { PCG_CALL(); c->tmode = mode; }
 PCG_EXPORT void PCG(CGContextSetCharacterSpacing)(pcg_context_ref c, pcg_float s) { PCG_CALL(); c->cspace = s; }
 PCG_EXPORT void PCG(CGContextSetFontSize)(pcg_context_ref c, pcg_float s) { PCG_CALL(); c->fsize = s; }
+
+PCG_EXPORT void PCG(CGContextSetShadowWithColor)(pcg_context_ref c, pcg_size offset, pcg_float blur, pcg_color_ref color) {
+    PCG_CALL();
+    struct pcg_color *k = (struct pcg_color *)color;
+    struct gstate *g = c->gs;
+    g->shadow = k != NULL;
+    if (!k) return;
+    g->soff = offset; g->sblur = blur;
+    if (k->cs->model == PCG_CS_GRAY) { g->scolor[0] = g->scolor[1] = g->scolor[2] = clamp01(k->comp[0]); g->scolor[3] = clamp01(k->comp[1]); }
+    else if (k->cs->model == PCG_CS_CMYK) { for (int i = 0; i < 3; i++) g->scolor[i] = clamp01((1 - k->comp[i]) * (1 - k->comp[3])); g->scolor[3] = clamp01(k->comp[4]); }
+    else for (int i = 0; i < 4; i++) g->scolor[i] = clamp01(k->comp[i]);
+    if (!(g->scolor[3] > 0)) g->shadow = false;
+}
+/* the shadow without a colour is black at one third opacity (measured: alpha byte 85) */
+PCG_EXPORT void PCG(CGContextSetShadow)(pcg_context_ref c, pcg_size offset, pcg_float blur) {
+    PCG_CALL();
+    struct gstate *g = c->gs;
+    g->shadow = true; g->soff = offset; g->sblur = blur;
+    g->scolor[0] = g->scolor[1] = g->scolor[2] = 0; g->scolor[3] = 1.0 / 3;
+}
 
 /* ---- context switches.  Anti-aliasing changes pixels; the font smoothing and subpixel switches only concern text,
  * which this library does not draw yet ---- */
@@ -1126,7 +1301,7 @@ PCG_EXPORT void PCG(CGContextBeginTransparencyLayer)(pcg_context_ref c, pcg_cf a
     if (!t || !fresh) { free(t); free(fresh); return; }
     PCG(CGContextSaveGState)(c);
     t->below = c->data; t->next = c->tl; c->tl = t; c->data = fresh;
-    c->gs->alpha = 1; c->gs->blend = 0;
+    c->gs->alpha = 1; c->gs->blend = 0; c->gs->shadow = false;
 }
 PCG_EXPORT void PCG(CGContextBeginTransparencyLayerWithRect)(pcg_context_ref c, pcg_rect r, pcg_cf aux) {
     PCG_CALL();
@@ -1141,6 +1316,11 @@ PCG_EXPORT void PCG(CGContextEndTransparencyLayer)(pcg_context_ref c) {
     c->data = t->below; c->tl = t->next; free(t);
     PCG(CGContextRestoreGState)(c);
     float A = (float)c->gs->alpha;
+    if (c->gs->shadow) {
+        long ox, oy;
+        shadow_offset(c, &ox, &oy);
+        shadow_composite(c, top + (c->model == CS_GRAY ? 0 : c->off_a), c->bpr, c->bpp, (long)c->w, (long)c->h, ox, oy, A, false);
+    }
     for (size_t y = 0; y < c->h; y++)
         for (size_t x = 0; x < c->w; x++) {
             const uint8_t *s = top + y * c->bpr + x * c->bpp;

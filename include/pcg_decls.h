@@ -107,6 +107,8 @@ PCG_EXPORT pcg_point PCG(CGContextGetTextPosition)(pcg_context_ref c);
 PCG_EXPORT void PCG(CGContextSetTextDrawingMode)(pcg_context_ref c, int mode);
 PCG_EXPORT void PCG(CGContextSetCharacterSpacing)(pcg_context_ref c, pcg_float s);
 PCG_EXPORT void PCG(CGContextSetFontSize)(pcg_context_ref c, pcg_float s);
+PCG_EXPORT void PCG(CGContextSetShadowWithColor)(pcg_context_ref c, pcg_size offset, pcg_float blur, pcg_color_ref color);
+PCG_EXPORT void PCG(CGContextSetShadow)(pcg_context_ref c, pcg_size offset, pcg_float blur);
 PCG_EXPORT void PCG(CGContextSetShouldAntialias)(pcg_context_ref c, bool on);
 PCG_EXPORT void PCG(CGContextSetAllowsAntialiasing)(pcg_context_ref c, bool on);
 PCG_EXPORT void PCG(CGContextSetShouldSmoothFonts)(pcg_context_ref c, bool on);
