@@ -7,7 +7,10 @@ static void prov_fin(void *o) {
 #ifdef PCG_USE_CF
     if (p->cfdata) { CFRelease(p->cfdata); return; }
 #endif
-    if (p->release) p->release(p->info, p->data, p->size);
+    if (p->kind == PCG_PROV_DIRECT) { if (p->cb.direct.releaseInfo) p->cb.direct.releaseInfo(p->info); }
+    else if (p->kind == PCG_PROV_SEQUENTIAL) { if (p->cb.seq.releaseInfo) p->cb.seq.releaseInfo(p->info); }
+    else if (p->release) p->release(p->info, p->data, p->size);
+    free(p->cache);
 }
 static void prov_init(void) { pcg_obj_class(PCG_CLS_PROVIDER, "CGDataProvider", prov_fin, NULL); }
 
@@ -33,16 +36,44 @@ PCG_EXPORT pcg_provider_ref PCG(CGDataProviderCreateWithCFData)(pcg_cf d0) {
 }
 PCG_EXPORT pcg_cf PCG(CGDataProviderCopyData)(pcg_provider_ref p) {
     PCG_CALL();
-    return CFDataCreate(NULL, p->data, (CFIndex)p->size);
+    const uint8_t *d = pcg_provider_bytes(p);
+    return CFDataCreate(NULL, d, (CFIndex)p->size);
 }
+#else
+PCG_EXPORT pcg_cf PCG(CGDataProviderCopyData)(pcg_provider_ref p) { PCG_CALL(); (void)p; return NULL; }
 #endif
-const uint8_t *pcg_provider_bytes(pcg_provider_ref p) { return p->data; }
+/* all the bytes: a callback provider is read once, on first use */
+static void provider_read(struct pcg_provider *p) {
+    if (p->kind == PCG_PROV_DIRECT) {
+        p->cache = malloc(p->size ? p->size : 1);
+        if (!p->cache) return;
+        if (p->cb.direct.getBytePointer) {
+            const void *d = p->cb.direct.getBytePointer(p->info);
+            if (d) memcpy(p->cache, d, p->size); else p->size = 0;
+            if (p->cb.direct.releaseBytePointer) p->cb.direct.releaseBytePointer(p->info, d);
+        } else p->size = p->cb.direct.getBytesAtPosition(p->info, p->cache, 0, p->size);
+    } else {
+        size_t cap = 4096, n = 0, got;
+        unsigned char *d = malloc(cap);
+        if (p->cb.seq.rewind) p->cb.seq.rewind(p->info);
+        while (d && (got = p->cb.seq.getBytes(p->info, d + n, cap - n)) > 0) {
+            n += got;
+            if (n == cap) { unsigned char *m = realloc(d, cap *= 2); if (!m) free(d); d = m; }
+        }
+        p->cache = d; p->size = d ? n : 0;
+    }
+    p->data = p->cache;
+}
+const uint8_t *pcg_provider_bytes(pcg_provider_ref p) {
+    if (p->kind != PCG_PROV_PLAIN && !p->cache) provider_read(p);
+    return p->data;
+}
 
-size_t pcg_provider_size(pcg_provider_ref p) { return p->size; }
+size_t pcg_provider_size(pcg_provider_ref p) { pcg_provider_bytes(p); return p->size; }
 
 static void img_fin(void *o) {
     struct pcg_image *i = o;
-    pcg_obj_release(i->cs); pcg_obj_release(i->prov); free(i->decode);
+    pcg_obj_release(i->cs); pcg_obj_release(i->prov); pcg_obj_release(i->clip); free(i->decode);
 }
 static void img_init(void) { pcg_obj_class(PCG_CLS_IMAGE, "CGImage", img_fin, NULL); }
 
@@ -101,7 +132,7 @@ PCG_EXPORT pcg_image_ref PCG(CGImageCreateWithImageInRect)(pcg_image_ref src, pc
     if (!i) return NULL;
     i->w = (size_t)x.size.width; i->h = (size_t)x.size.height; i->bpc = src->bpc; i->bpp = src->bpp; i->bpr = src->bpr;
     i->info = src->info; i->interpolate = src->interpolate; i->intent = src->intent; i->mask = src->mask;
-    i->cs = pcg_obj_retain(src->cs); i->prov = pcg_obj_retain(src->prov);
+    i->cs = pcg_obj_retain(src->cs); i->prov = pcg_obj_retain(src->prov); i->clip = pcg_obj_retain(src->clip);
     i->off = src->off + (size_t)x.origin.y * src->bpr + (size_t)x.origin.x * (src->bpp / 8);
     if (src->decode) { size_t n = (size_t)src->cs->ncomp * 2; i->decode = malloc(n * sizeof(pcg_float)); memcpy(i->decode, src->decode, n * sizeof(pcg_float)); }
     return i;

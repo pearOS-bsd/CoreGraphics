@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/types.h>
 #include <float.h>
 #include <math.h>
 
@@ -44,10 +45,25 @@ typedef struct pcg_path *pcg_path_ref;
 typedef struct pcg_image *pcg_image_ref;
 typedef struct pcg_provider *pcg_provider_ref;
 typedef struct pcg_gradient *pcg_gradient_ref;
+typedef struct pcg_function *pcg_function_ref;
+typedef struct pcg_data_consumer *pcg_data_consumer_ref;
+typedef void (*pcg_function_evaluate)(void *info, const pcg_float *in, pcg_float *out);
+typedef void (*pcg_function_release)(void *info);
+typedef struct { unsigned version; pcg_function_evaluate evaluate; pcg_function_release releaseInfo; } pcg_function_callbacks;
+typedef size_t (*pcg_consumer_put)(void *info, const void *buffer, size_t count);
+typedef void (*pcg_consumer_release)(void *info);
+typedef struct { pcg_consumer_put putBytes; pcg_consumer_release releaseConsumer; } pcg_data_consumer_callbacks;
+typedef struct pcg_event *pcg_event_ref;
+typedef struct pcg_event_source *pcg_event_source_ref;
 typedef void (*pcg_release_data)(void *info, const void *data, size_t size);
 typedef const void *pcg_cf;  /* CFStringRef and other CF types: same ABI, header-free */
 typedef struct { int type; pcg_point *points; } pcg_path_element;
 typedef void (*pcg_path_applier)(void *info, const pcg_path_element *element);
 typedef uint32_t pcg_bitmap_info;
+typedef struct pcg_layer *pcg_layer_ref;
+typedef struct { unsigned version; const void *(*getBytePointer)(void *info); void (*releaseBytePointer)(void *info, const void *pointer);
+    size_t (*getBytesAtPosition)(void *info, void *buffer, off_t position, size_t count); void (*releaseInfo)(void *info); } pcg_direct_callbacks;
+typedef struct { unsigned version; size_t (*getBytes)(void *info, void *buffer, size_t count); off_t (*skipForward)(void *info, off_t count);
+    void (*rewind)(void *info); void (*releaseInfo)(void *info); } pcg_sequential_callbacks;
 #include "pcg_decls.h"
 #endif
