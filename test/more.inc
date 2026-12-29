@@ -401,6 +401,7 @@ static void strokepaths(void) {
 
 /* colour matching between the named spaces, to 4 decimals (Apple computes in single precision) */
 static void matching(void) {
+    if (!th_have_cf()) return; /* the spaces are asked for by CFString name */
     static const char *names[] = {"kCGColorSpaceSRGB", "kCGColorSpaceGenericRGB", "kCGColorSpaceDisplayP3", "kCGColorSpaceGenericRGBLinear", "kCGColorSpaceLinearSRGB",
         "kCGColorSpaceExtendedSRGB", "kCGColorSpaceExtendedLinearSRGB", "kCGColorSpaceAdobeRGB1998", "kCGColorSpaceGenericGray", "kCGColorSpaceGenericGrayGamma2_2",
         "kCGColorSpaceExtendedGray", "kCGColorSpaceLinearGray", "kCGColorSpaceGenericXYZ", "kCGColorSpaceGenericLab", "kCGColorSpaceITUR_2020"};
