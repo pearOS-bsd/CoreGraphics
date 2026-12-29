@@ -2,7 +2,34 @@
 
 CoreGraphics: contexts, paths, images, colour spaces, PDF.
 
-**Status: second round done (branch `feature/cg-slice-geometry-bitmap`, not merged): 172 of the 727 public CoreGraphics functions named (23.7 %), compared with Apple's own on a macOS runner.**  Round 2 added images (CGDataProvider, CGImage, CGBitmapContextCreateImage, CGContextDrawImage with Apple's resampling) and dashes; see "Round 2" below.  It is one piece of a cache of our own for pearOS (see `docs/development/CACHE-LIBRARIES.md` in https://github.com/pearOS-bsd/docs).
+**Status (2026-12-29): 319 of the 727 public CoreGraphics functions exist here (43.9 %).**  190 of the 727 are not
+CoreGraphics code on a Mac: they are re-exports of SkyLight (displays, events, event taps, window lists, window
+levels; list in `docs/reexports.tsv`).  Of CoreGraphics' own 537 functions, 277 exist here (51.6 %).  "Exists" does
+not mean "complete": see "What is done and what is not".  It is one piece of a cache of our own for pearOS (see
+`docs/development/CACHE-LIBRARIES.md` in https://github.com/pearOS-bsd/docs).  Nothing on pearOS uses it yet.
+
+## What is done and what is not
+
+The differential test (`sh tools/diff-run.sh` on a Mac, workflow `cg-diff.yml`) runs the same program against Apple's
+library and ours and compares the output line by line: 25,343 of 26,658 lines equal on macOS 26.7.2 x86_64.
+
+* **Equal to Apple in the test:** geometry, affine transforms (except Decompose / MakeWithComponents, missing),
+  rectangle fills, source-over blending, dictionary representations, window levels, constant colours, colour space
+  names and queries, data providers and consumers (creation, bytes, release), path apply with a block, CGFunction
+  and CGDataConsumer lifecycle.
+* **Close, with known pixel differences:** curve flattening and self-crossing fills, strokes (diagonal, thin, curved,
+  sharp joins), image resampling (off by one), path and image-mask clipping (off by one), transparency layers and
+  CGLayer (off by one), drawing without anti-aliasing (a few pixels at sharp tips).
+* **Known gaps:** no colour management (sRGB or Generic colours drawn into a DeviceRGB bitmap are copied, Apple
+  converts them), no text, no fonts, no PDF, no shadows, no patterns, no shading drawing, no indexed, pattern or ICC
+  colour spaces, bitmap contexts only with 8 bits per component.
+* **Stubs:** the font smoothing and subpixel switches do nothing (there is no text), flatness is stored and not used,
+  `CGColorSpaceGetBaseColorSpace` / `GetColorTableCount` answer NULL / 0, `SupportsOutput` answers true.
+* **CGEvent / CGEventSource (SkyLight's job on a Mac):** a partial data model.  Apple fills many private fields of a
+  fresh event; ours does not (section `events`: about a quarter of the lines equal).  No posting, no taps.
+
+`tools/imports-rank.py` ranks the missing functions by how many programs and frameworks of a Mac import them;
+`tools/reexports.py` regenerates `docs/reexports.tsv`.
 
 Source: our own code, fitted to Apple's measured output; the Onyx2D/Cocotron sources under `upstream/` (MIT) were read, not used yet.
 
