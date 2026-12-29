@@ -398,3 +398,45 @@ static void strokepaths(void) {
     }
     CGColorSpaceRelease(cs);
 }
+
+/* colour matching between the named spaces, to 4 decimals (Apple computes in single precision) */
+static void matching(void) {
+    static const char *names[] = {"kCGColorSpaceSRGB", "kCGColorSpaceGenericRGB", "kCGColorSpaceDisplayP3", "kCGColorSpaceGenericRGBLinear", "kCGColorSpaceLinearSRGB",
+        "kCGColorSpaceExtendedSRGB", "kCGColorSpaceExtendedLinearSRGB", "kCGColorSpaceAdobeRGB1998", "kCGColorSpaceGenericGray", "kCGColorSpaceGenericGrayGamma2_2",
+        "kCGColorSpaceExtendedGray", "kCGColorSpaceLinearGray", "kCGColorSpaceGenericXYZ", "kCGColorSpaceGenericLab", "kCGColorSpaceITUR_2020"};
+    static const double col[][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 1}, {0.5, 0.5, 0.5}, {0.2, 0.4, 0.8}, {0.01, 0.02, 0.03}};
+    for (int s = 0; s < 15; s++) {
+        CGColorSpaceRef a = CGColorSpaceCreateWithName((CFStringRef)th_str(names[s]));
+        if (!a) continue;
+        int nc = (int)CGColorSpaceGetNumberOfComponents(a);
+        for (int k = 0; k < 7; k++) {
+            CGFloat v[5] = {0, 0, 0, 0, 0};
+            for (int i = 0; i < nc && i < 3; i++) v[i] = col[k][i];
+            v[nc] = 0.5;
+            CGColorRef c = CGColorCreate(a, v);
+            for (int d = 0; d < 15; d++) {
+                CGColorSpaceRef b = CGColorSpaceCreateWithName((CFStringRef)th_str(names[d]));
+                CGColorRef m = CGColorCreateCopyByMatchingToColorSpace(b, 0, c, NULL);
+                printf("cm.s%dd%dk%d", s, d, k);
+                if (m) { const CGFloat *o = CGColorGetComponents(m); for (size_t i = 0; i < CGColorGetNumberOfComponents(m); i++) printf(" %.3f", o[i] > -0.0005 && o[i] < 0.0005 ? 0.0 : (double)o[i]); }
+                else printf(" null");
+                printf("\n");
+                CGColorRelease(m); CGColorSpaceRelease(b);
+            }
+            CGColorRelease(c);
+        }
+        CGColorSpaceRelease(a);
+    }
+    /* drawing with colours of other spaces */
+    for (int v = 0; v < 6; v++) {
+        CGContextRef c = mk(8, 4, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        CGColorSpaceRef a = CGColorSpaceCreateWithName((CFStringRef)th_str(names[v == 0 ? 0 : v == 1 ? 1 : v == 2 ? 2 : v == 3 ? 8 : v == 4 ? 9 : 4]));
+        CGFloat comps[4] = {0.2, 0.4, 0.8, 1};
+        if (CGColorSpaceGetNumberOfComponents(a) == 1) comps[1] = 1;
+        CGColorRef col = CGColorCreate(a, comps);
+        CGContextSetFillColorWithColor(c, col); CGContextFillRect(c, CGRectMake(0, 0, 4, 4));
+        CGContextSetStrokeColorWithColor(c, col); CGContextSetLineWidth(c, 4); CGContextStrokeRect(c, CGRectMake(6, 1, 2, 2));
+        char t[48]; sprintf(t, "cm.fill%d", v); dump(t, c);
+        CGColorRelease(col); CGColorSpaceRelease(a); CGContextRelease(c);
+    }
+}

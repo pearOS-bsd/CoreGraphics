@@ -400,9 +400,18 @@ PCG_EXPORT void PCG(CGContextClearRect)(pcg_context_ref c, pcg_rect r) {
     c->gs->blend = save;
 }
 
+/* a colour of a calibrated space is matched to the destination, which behaves as sRGB (measured) */
+static const struct pcg_color *matched(const struct pcg_color *k, struct pcg_color *tmp) {
+    if (!k || k->cs->device || k->cs->model == PCG_CS_CMYK) return k;
+    tmp->cs = pcg_cs_named("kCGColorSpaceDeviceRGB");
+    pcg_convert(k->cs, k->comp, tmp->cs, tmp->comp);
+    return tmp;
+}
 PCG_EXPORT void PCG(CGContextSetFillColorWithColor)(pcg_context_ref c, pcg_color_ref col) {
     PCG_CALL();
     struct pcg_color *k = (struct pcg_color *)col;
+    struct pcg_color tmp;
+    k = (struct pcg_color *)matched(k, &tmp);
     if (!k) return;
     pcg_float *f = c->gs->fill;
     if (k->cs->model == PCG_CS_GRAY) { f[0] = f[1] = f[2] = clamp01(k->comp[0]); f[3] = clamp01(k->comp[1]); c->gs->isgray = true; c->gs->gray = f[0]; c->gs->fsp = 1; }
@@ -842,6 +851,8 @@ PCG_EXPORT void PCG(CGContextStrokeRectWithWidth)(pcg_context_ref c, pcg_rect r,
 PCG_EXPORT void PCG(CGContextSetStrokeColorWithColor)(pcg_context_ref c, pcg_color_ref col) {
     PCG_CALL();
     struct pcg_color *k = (struct pcg_color *)col;
+    struct pcg_color tmp;
+    k = (struct pcg_color *)matched(k, &tmp);
     if (!k) return;
     pcg_float *f = c->gs->stroke;
     if (k->cs->model == PCG_CS_GRAY) { f[0] = f[1] = f[2] = clamp01(k->comp[0]); f[3] = clamp01(k->comp[1]); c->gs->sisgray = true; c->gs->sgray = f[0]; c->gs->ssp = 1; }

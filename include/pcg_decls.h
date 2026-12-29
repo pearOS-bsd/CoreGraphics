@@ -147,6 +147,7 @@ PCG_EXPORT size_t PCG(CGColorGetNumberOfComponents)(pcg_color_ref c);
 PCG_EXPORT const pcg_float *PCG(CGColorGetComponents)(pcg_color_ref c);
 PCG_EXPORT bool PCG(CGColorEqualToColor)(pcg_color_ref a, pcg_color_ref b);
 PCG_EXPORT unsigned long PCG(CGColorGetTypeID)(void);
+PCG_EXPORT pcg_color_ref PCG(CGColorCreateCopyByMatchingToColorSpace)(pcg_colorspace_ref space, int intent, pcg_color_ref color, pcg_cf options);
 PCG_EXPORT pcg_color_ref PCG(CGColorCreateSRGB)(pcg_float r, pcg_float g, pcg_float b, pcg_float a);
 PCG_EXPORT pcg_color_ref PCG(CGColorCreateGenericGrayGamma2_2)(pcg_float gray, pcg_float a);
 PCG_EXPORT pcg_color_ref PCG(CGColorCreateGenericCMYK)(pcg_float c, pcg_float m, pcg_float y, pcg_float k, pcg_float a);
