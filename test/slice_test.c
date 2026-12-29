@@ -1416,8 +1416,8 @@ static void evdump(const char *tag, CGEventRef e) {
 }
 static void events(void) {
     char t[96];
-    int states[] = {-1, 0, 1, 2, -2};
-    for (int i = 0; i < 5; i++) {
+    int states[] = {-1, 0, 1}; /* invalid states (2, -2) deadlock inside Apple's SkyLight, so they are not asked */
+    for (int i = 0; i < 3; i++) {
         CGEventSourceRef s = CGEventSourceCreate(states[i]);
         sprintf(t, "ev.src%d.null", i); pb(t, s == NULL);
         if (!s) continue;
@@ -1438,7 +1438,7 @@ static void events(void) {
         CGEventSourceRef s2 = e ? CGEventCreateSourceFromEvent(e) : NULL;
         sprintf(t, "ev.src%d.fromev.null", i); pb(t, s2 == NULL);
         if (s2) { sprintf(t, "ev.src%d.fromev.state", i); pb(t, CGEventSourceGetSourceStateID(s2)); sprintf(t, "ev.src%d.fromev.kb", i); pb(t, (int)CGEventSourceGetKeyboardType(s2)); sprintf(t, "ev.src%d.fromev.ud", i); printf("%s %lld\n", t, (long long)CGEventSourceGetUserData(s2)); CGEventSourceRef rr = s2; (void)rr; }
-        for (unsigned st = 0; st < 3; st++) { sprintf(t, "ev.src%d.flagsstate%u", i, st); printf("%s %llx\n", t, (unsigned long long)CGEventSourceFlagsState(st)); }
+        for (unsigned st = 0; st < 2; st++) { sprintf(t, "ev.src%d.flagsstate%u", i, st); printf("%s %llx\n", t, (unsigned long long)CGEventSourceFlagsState(st)); }
     }
     CGEventRef n = CGEventCreate(NULL); evdump("ev.create", n);
     CGPoint p = {10.5, 20.25};
@@ -1536,7 +1536,7 @@ static void objs(void) {
         if (c) { sprintf(t, "obj.dc.%s.typeid", C[i].n); pb(t, th_have_cf() ? th_typeid(c) == CGDataConsumerGetTypeID() : 1);
                  CGDataConsumerRetain(c); CGDataConsumerRelease(c); sprintf(t, "obj.dc.%s.norel1", C[i].n); pb(t, dc_rel); CGDataConsumerRelease(c); sprintf(t, "obj.dc.%s.rel", C[i].n); pb(t, dc_rel); }
     }
-    pb("obj.dc.nullcb", CGDataConsumerCreate(&tag2, NULL) != NULL);
+    /* NULL callbacks crash inside Apple's CGDataConsumerCreate, so that case is not asked */
     pb("obj.typeids.differ", CGFunctionGetTypeID() != CGDataConsumerGetTypeID());
     (void)dc_put;
 #ifdef PCG_APPLE_TEST
@@ -1563,6 +1563,7 @@ static void objs(void) {
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
+    setvbuf(stdout, NULL, _IOLBF, 0); /* keep what was printed when a section dies */
     if (all || !strcmp(which, "geometry")) geometry();
     if (all || !strcmp(which, "affine")) affine();
     if (all || !strcmp(which, "pixels")) pixels();

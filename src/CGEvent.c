@@ -1,9 +1,9 @@
 /* CGEvent and CGEventSource: the data model (create, copy, type, flags, location, timestamp, fields, unicode string).
  * Nothing here talks to a window server: posting, taps and the HID state queries are not implemented (the state queries
- * answer "nothing pressed"). The field defaults are first guesses until the differential test (section "events") has
- * Apple's numbers. BSD-2-Clause. */
+ * answer "nothing pressed").  PARTIAL: Apple fills many private fields of a fresh event (process, user, mouse location,
+ * keyboard layout characters, ...) and ours does not; section "events" of the differential test shows each one.
+ * BSD-2-Clause. */
 #include "pcg_obj.h"
-#include <time.h>
 
 #define PCG_NFIELDS 256
 struct pcg_event_source {
@@ -35,9 +35,6 @@ static void ev_fin(void *o) { struct pcg_event *e = o; pcg_obj_release(e->src); 
 static void src_init(void) { pcg_obj_class(PCG_CLS_EVENTSOURCE, "CGEventSource", src_fin, NULL); }
 static void ev_init(void) { pcg_obj_class(PCG_CLS_EVENT, "CGEvent", ev_fin, NULL); }
 
-/* the event time base is nanoseconds of the monotonic clock (Apple: mach absolute time) */
-static uint64_t now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec; }
-
 /* ---- CGEventSource ---- */
 PCG_EXPORT unsigned long PCG(CGEventSourceGetTypeID)(void) { PCG_CALL(); src_init(); return pcg_obj_typeid(PCG_CLS_EVENTSOURCE); }
 PCG_EXPORT pcg_event_source_ref PCG(CGEventSourceCreate)(int32_t state) {
@@ -46,7 +43,10 @@ PCG_EXPORT pcg_event_source_ref PCG(CGEventSourceCreate)(int32_t state) {
     src_init();
     struct pcg_event_source *s = pcg_obj_new(PCG_CLS_EVENTSOURCE, sizeof *s);
     if (!s) return NULL;
-    s->state = state; s->pixels_per_line = 10;
+    s->state = state; s->pixels_per_line = 10; s->suppress_interval = 0.25;
+    /* a private source gets a state ID of its own */
+    static int32_t private_ids = 2;
+    if (state == -1) s->state = __atomic_add_fetch(&private_ids, 1, __ATOMIC_RELAXED);
     return s;
 }
 PCG_EXPORT int32_t PCG(CGEventSourceGetSourceStateID)(pcg_event_source_ref s) { PCG_CALL(); return s ? s->state : 0; }
@@ -73,7 +73,7 @@ static struct pcg_event *ev_new(pcg_event_source_ref src, uint32_t type) {
     ev_init();
     struct pcg_event *e = pcg_obj_new(PCG_CLS_EVENT, sizeof *e);
     if (!e) return NULL;
-    e->type = type; e->timestamp = now_ns();
+    e->type = type; /* Apple: a created event has timestamp 0, the window server sets it on posting */
     if (src) { e->src = pcg_obj_retain(src); e->i[F_KBTYPE] = src->kbtype; }
     return e;
 }
