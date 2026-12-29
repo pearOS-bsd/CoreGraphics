@@ -65,5 +65,5 @@ PCG_EXPORT bool PCG(CGColorSpaceIsHLGBased)(pcg_colorspace_ref cs) { PCG_CALL();
 PCG_EXPORT bool PCG(CGColorSpaceUsesITUR_2100TF)(pcg_colorspace_ref cs) { PCG_CALL(); return cs && (cs->flags & (PCG_CSF_PQ | PCG_CSF_HLG)); }
 PCG_EXPORT bool PCG(CGColorSpaceSupportsOutput)(pcg_colorspace_ref cs) { PCG_CALL(); return cs != NULL; }
 /* indexed and pattern spaces are not made yet: no space here has a base or a colour table */
-PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceGetBaseColorSpace)(pcg_colorspace_ref cs) { PCG_CALL(); (void)cs; return NULL; }
+PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceGetBaseColorSpace)(pcg_colorspace_ref cs) { PCG_CALL(); return cs ? cs->under : NULL; }
 PCG_EXPORT size_t PCG(CGColorSpaceGetColorTableCount)(pcg_colorspace_ref cs) { PCG_CALL(); (void)cs; return 0; }

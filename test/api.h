@@ -34,5 +34,6 @@ extern const void *const kCGPDFContextTitle, *const kCGPDFContextAuthor, *const 
 enum { kCGPDFObjectTypeNull = 1, kCGPDFObjectTypeBoolean, kCGPDFObjectTypeInteger, kCGPDFObjectTypeReal, kCGPDFObjectTypeName, kCGPDFObjectTypeString,
        kCGPDFObjectTypeArray, kCGPDFObjectTypeDictionary, kCGPDFObjectTypeStream };
 enum { kCGPDFMediaBox = 0, kCGPDFCropBox, kCGPDFBleedBox, kCGPDFTrimBox, kCGPDFArtBox };
+typedef pcg_pattern_ref CGPatternRef; typedef pcg_pattern_callbacks CGPatternCallbacks;
 typedef pcg_shading_ref CGShadingRef; typedef pcg_layer_ref CGLayerRef; typedef pcg_direct_callbacks CGDataProviderDirectCallbacks; typedef pcg_sequential_callbacks CGDataProviderSequentialCallbacks;
 #endif

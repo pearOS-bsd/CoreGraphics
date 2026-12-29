@@ -65,13 +65,14 @@ PCG_EXPORT void PCG(CGContextSaveGState)(pcg_context_ref c) {
     PCG_CALL();
     struct gstate *g = malloc(sizeof *g); *g = *c->gs; g->next = c->gs; c->gs = g;
     if (g->mask) g->mask->ref++;
+    pcg_obj_retain(g->fpat); pcg_obj_retain(g->spat); pcg_obj_retain(g->fcs); pcg_obj_retain(g->scs);
     if (c->pdf) pdfw_save(c);
 }
 PCG_EXPORT void PCG(CGContextRestoreGState)(pcg_context_ref c) {
     PCG_CALL();
     if (!c->gs->next) return;
     if (c->pdf) pdfw_restore(c);
-    struct gstate *g = c->gs; c->gs = g->next; mask_unref(g->mask); free(g);
+    struct gstate *g = c->gs; c->gs = g->next; mask_unref(g->mask); pcg_pattern_release_state(g); free(g);
 }
 PCG_EXPORT void PCG(CGContextConcatCTM)(pcg_context_ref c, pcg_affine t) { PCG_CALL(); c->gs->ctm = PCG(CGAffineTransformConcat)(t, c->gs->ctm); }
 PCG_EXPORT void PCG(CGContextTranslateCTM)(pcg_context_ref c, pcg_float tx, pcg_float ty) { PCG_CALL(); c->gs->ctm = PCG(CGAffineTransformTranslate)(c->gs->ctm, tx, ty); }
@@ -93,7 +94,7 @@ struct tlayer { struct tlayer *next; void *below; };
 static void ctx_fin(void *o) {
     struct pcg_context *c = o;
     if (c->pdf) pdfw_free(c); /* writes the file out if the context was not closed */
-    while (c->gs) { struct gstate *n = c->gs->next; mask_unref(c->gs->mask); free(c->gs); c->gs = n; }
+    while (c->gs) { struct gstate *n = c->gs->next; mask_unref(c->gs->mask); pcg_pattern_release_state(c->gs); free(c->gs); c->gs = n; }
     if (c->path) pcg_obj_release(c->path);
     pcg_obj_release(c->cs);
     while (c->tl) { struct tlayer *t = c->tl; c->tl = t->next; free(c->data); c->data = t->below; free(t); }
@@ -103,11 +104,18 @@ static void ctx_fin(void *o) {
 static void ctx_init(void) { pcg_obj_class(PCG_CLS_CONTEXT, "CGContext", ctx_fin, NULL); }
 void pcg_ctx_class(void) { ctx_init(); }
 static pcg_float clamp01(pcg_float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+void pcg_pattern_release_state(struct gstate *g) { pcg_obj_release(g->fpat); pcg_obj_release(g->spat); pcg_obj_release(g->fcs); pcg_obj_release(g->scs); g->fpat = g->spat = NULL; g->fcs = g->scs = NULL; }
+static void unpattern(struct gstate *g, bool stroke) {
+    pcg_pattern_ref *p = stroke ? &g->spat : &g->fpat;
+    pcg_obj_release(*p); *p = NULL;
+}
 PCG_EXPORT void PCG(CGContextSetRGBFillColor)(pcg_context_ref c, pcg_float r, pcg_float g, pcg_float b, pcg_float a) {
-    PCG_CALL(); pcg_float *f = c->gs->fill; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a); c->gs->isgray = false; c->gs->fsp = 2;
+    PCG_CALL(); if (c->gs->stencil) return; unpattern(c->gs, false);
+    pcg_float *f = c->gs->fill; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a); c->gs->isgray = false; c->gs->fsp = 2;
 }
 PCG_EXPORT void PCG(CGContextSetGrayFillColor)(pcg_context_ref c, pcg_float g, pcg_float a) {
-    PCG_CALL(); pcg_float *f = c->gs->fill; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->isgray = true; c->gs->gray = clamp01(g); c->gs->fsp = 1;
+    PCG_CALL(); if (c->gs->stencil) return; unpattern(c->gs, false);
+    pcg_float *f = c->gs->fill; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->isgray = true; c->gs->gray = clamp01(g); c->gs->fsp = 1;
 }
 PCG_EXPORT void PCG(CGContextClipToRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL();
@@ -352,7 +360,7 @@ static double *path_acc(struct pcg_context *c);
 PCG_EXPORT void PCG(CGContextFillRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL();
     pcg_affine t = c->gs->ctm;
-    if (c->pdf || t.b != 0 || t.c != 0) { /* rotated: through the path rasteriser */
+    if (c->pdf || c->gs->fpat || t.b != 0 || t.c != 0) { /* rotated: through the path rasteriser */
         pcg_path_ref keep = c->path; c->path = NULL;
         PCG(CGContextAddRect)(c, r); fill_path(c, false);
         pcg_obj_release(c->path); c->path = keep;
@@ -376,9 +384,43 @@ static const struct pcg_color *matched(const struct pcg_color *k, struct pcg_col
     pcg_convert(k->cs, k->comp, tmp->cs, tmp->comp);
     return tmp;
 }
+/* the colour of a stencil is given in the pattern space's base space; a coloured pattern only takes its alpha */
+static void set_pattern(struct pcg_context *c, pcg_colorspace_ref cs, pcg_pattern_ref p, const pcg_float *comps, bool stroke) {
+    struct gstate *g = c->gs;
+    pcg_pattern_ref *slot = stroke ? &g->spat : &g->fpat;
+    pcg_obj_retain(p);
+    pcg_obj_release(*slot);
+    *slot = p;
+    pcg_float out[4] = {0, 0, 0, 1}, *col = stroke ? g->spc : g->fpc;
+    bool gray = false;
+    pcg_colorspace_ref base = cs ? cs->under : NULL;
+    if (base && comps) {
+        pcg_float in[6] = {0};
+        for (int i = 0; i <= base->ncomp && i < 6; i++) in[i] = comps[i];
+        if (base->model == PCG_CS_GRAY) { out[0] = out[1] = out[2] = clamp01(in[0]); out[3] = clamp01(in[1]); gray = true; }
+        else if (base->device && base->model == PCG_CS_RGB) for (int i = 0; i < 4; i++) out[i] = clamp01(in[i]);
+        else pcg_convert(base, in, pcg_cs_named("kCGColorSpaceDeviceRGB"), out);
+    } else if (comps) out[3] = clamp01(comps[0]);
+    memcpy(col, out, sizeof out);
+    if (stroke) { g->spgray = gray; g->stroke[3] = out[3]; } else { g->fpgray = gray; g->fill[3] = out[3]; }
+}
+PCG_EXPORT void PCG(CGContextSetFillPattern)(pcg_context_ref c, pcg_pattern_ref p, const pcg_float *comps) {
+    PCG_CALL();
+    if (c->gs->stencil || !p || !c->gs->fcs) return;
+    set_pattern(c, c->gs->fcs, p, comps, false);
+}
+PCG_EXPORT void PCG(CGContextSetStrokePattern)(pcg_context_ref c, pcg_pattern_ref p, const pcg_float *comps) {
+    PCG_CALL();
+    if (c->gs->stencil || !p || !c->gs->scs) return;
+    set_pattern(c, c->gs->scs, p, comps, true);
+}
+PCG_EXPORT void PCG(CGContextSetPatternPhase)(pcg_context_ref c, pcg_size phase) { PCG_CALL(); c->gs->phase = phase; }
 PCG_EXPORT void PCG(CGContextSetFillColorWithColor)(pcg_context_ref c, pcg_color_ref col) {
     PCG_CALL();
     struct pcg_color *k = (struct pcg_color *)col;
+    if (c->gs->stencil) return;
+    if (k && k->pattern) { set_pattern(c, k->cs, k->pattern, k->comp, false); return; }
+    if (k) unpattern(c->gs, false);
     struct pcg_color tmp;
     k = (struct pcg_color *)matched(k, &tmp);
     if (!k) return;
@@ -499,8 +541,27 @@ static void fill_path_raw(struct pcg_context *c, bool evenodd) {
     composite_acc(c, acc, evenodd, false);
     free(acc);
 }
+/* a translucent pattern is one group: overlapping cells do not add up (measured) */
+static void pattern_paint(struct pcg_context *c, const struct pcg_pattern *p, const pcg_float *col, bool gray, pcg_float alpha) {
+    c->gs->alpha *= alpha;
+    bool group = c->gs->alpha < 1 && !c->pdf;
+    if (group) PCG(CGContextBeginTransparencyLayer)(c, NULL);
+    pcg_pattern_tile(c, p, col, gray);
+    if (group) PCG(CGContextEndTransparencyLayer)(c);
+}
 static void fill_path(struct pcg_context *c, bool evenodd) {
     struct shpass s;
+    if (c->gs->fpat) {
+        if (!c->path || !c->path->n) return;
+        const struct pcg_pattern *p = c->gs->fpat;
+        pcg_float col[4]; memcpy(col, c->gs->fpc, sizeof col);
+        bool gray = c->gs->fpgray;
+        PCG(CGContextSaveGState)(c);
+        clip_current(c, evenodd);
+        pattern_paint(c, p, col, gray, c->gs->fill[3]);
+        PCG(CGContextRestoreGState)(c);
+        return;
+    }
     if (c->pdf) { pdfw_paint(c, c->path, evenodd ? 2 : 1, false); return; }
     if (c->path && shadow_begin(c, &s, (float)c->gs->fill[3])) { fill_path_raw(c, evenodd); shadow_end(c, &s, false); }
     fill_path_raw(c, evenodd);
@@ -683,6 +744,21 @@ static void stroke_current_raw(struct pcg_context *c) {
 }
 static void stroke_current(struct pcg_context *c) {
     struct shpass s;
+    if (c->gs->spat) {
+        if (!c->path || !c->path->n) return;
+        const struct pcg_pattern *p = c->gs->spat;
+        pcg_float col[4]; memcpy(col, c->gs->spc, sizeof col);
+        bool gray = c->gs->spgray;
+        pcg_path_ref keep = PCG(CGPathCreateMutableCopy)(c->path);
+        PCG(CGContextSaveGState)(c);
+        PCG(CGContextReplacePathWithStrokedPath)(c);
+        clip_current(c, false);
+        pattern_paint(c, p, col, gray, c->gs->stroke[3]);
+        PCG(CGContextRestoreGState)(c);
+        pcg_obj_release(c->path);
+        c->path = keep;
+        return;
+    }
     if (c->pdf) { pdfw_paint(c, c->path, 0, true); return; }
     if (c->path && shadow_begin(c, &s, (float)c->gs->stroke[3])) { stroke_current_raw(c); shadow_end(c, &s, false); }
     stroke_current_raw(c);
@@ -714,10 +790,12 @@ PCG_EXPORT void PCG(CGContextSetLineCap)(pcg_context_ref c, int cap) { PCG_CALL(
 PCG_EXPORT void PCG(CGContextSetLineJoin)(pcg_context_ref c, int join) { PCG_CALL(); c->gs->join = join; }
 PCG_EXPORT void PCG(CGContextSetMiterLimit)(pcg_context_ref c, pcg_float m) { PCG_CALL(); c->gs->miter = m; }
 PCG_EXPORT void PCG(CGContextSetRGBStrokeColor)(pcg_context_ref c, pcg_float r, pcg_float g, pcg_float b, pcg_float a) {
-    PCG_CALL(); pcg_float *f = c->gs->stroke; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a); c->gs->sisgray = false; c->gs->ssp = 2;
+    PCG_CALL(); if (c->gs->stencil) return; unpattern(c->gs, true);
+    pcg_float *f = c->gs->stroke; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a); c->gs->sisgray = false; c->gs->ssp = 2;
 }
 PCG_EXPORT void PCG(CGContextSetGrayStrokeColor)(pcg_context_ref c, pcg_float g, pcg_float a) {
-    PCG_CALL(); pcg_float *f = c->gs->stroke; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->sisgray = true; c->gs->sgray = clamp01(g); c->gs->ssp = 1;
+    PCG_CALL(); if (c->gs->stencil) return; unpattern(c->gs, true);
+    pcg_float *f = c->gs->stroke; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->sisgray = true; c->gs->sgray = clamp01(g); c->gs->ssp = 1;
 }
 PCG_EXPORT void PCG(CGContextStrokeRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddRect)(c, r); PCG(CGContextStrokePath)(c);
@@ -823,6 +901,9 @@ PCG_EXPORT void PCG(CGContextStrokeRectWithWidth)(pcg_context_ref c, pcg_rect r,
 PCG_EXPORT void PCG(CGContextSetStrokeColorWithColor)(pcg_context_ref c, pcg_color_ref col) {
     PCG_CALL();
     struct pcg_color *k = (struct pcg_color *)col;
+    if (c->gs->stencil) return;
+    if (k && k->pattern) { set_pattern(c, k->cs, k->pattern, k->comp, true); return; }
+    if (k) unpattern(c->gs, true);
     struct pcg_color tmp;
     k = (struct pcg_color *)matched(k, &tmp);
     if (!k) return;
@@ -1184,12 +1265,18 @@ PCG_EXPORT pcg_rect PCG(CGContextConvertRectToDeviceSpace)(pcg_context_ref c, pc
 PCG_EXPORT pcg_rect PCG(CGContextConvertRectToUserSpace)(pcg_context_ref c, pcg_rect r) { PCG_CALL(); return PCG(CGRectApplyAffineTransform)(r, PCG(CGAffineTransformInvert)(c->gs->ctm)); }
 
 PCG_EXPORT void PCG(CGContextSetFillColorSpace)(pcg_context_ref c, pcg_colorspace_ref cs) {
-    PCG_CALL(); if (!cs || cs->model == PCG_CS_CMYK) return;
+    PCG_CALL(); if (!cs || cs->model == PCG_CS_CMYK || c->gs->stencil) return;
+    unpattern(c->gs, false);
+    pcg_obj_release(c->gs->fcs);
+    c->gs->fcs = cs->model == PCG_CS_PATTERN ? pcg_obj_retain(cs) : NULL;
     pcg_float *f = c->gs->fill; f[0] = f[1] = f[2] = 0; f[3] = 1;
     c->gs->isgray = cs->model == PCG_CS_GRAY; c->gs->gray = 0; c->gs->fsp = cs->model == PCG_CS_GRAY ? 1 : 2;
 }
 PCG_EXPORT void PCG(CGContextSetStrokeColorSpace)(pcg_context_ref c, pcg_colorspace_ref cs) {
-    PCG_CALL(); if (!cs || cs->model == PCG_CS_CMYK) return;
+    PCG_CALL(); if (!cs || cs->model == PCG_CS_CMYK || c->gs->stencil) return;
+    unpattern(c->gs, true);
+    pcg_obj_release(c->gs->scs);
+    c->gs->scs = cs->model == PCG_CS_PATTERN ? pcg_obj_retain(cs) : NULL;
     pcg_float *f = c->gs->stroke; f[0] = f[1] = f[2] = 0; f[3] = 1;
     c->gs->sisgray = cs->model == PCG_CS_GRAY; c->gs->sgray = 0; c->gs->ssp = cs->model == PCG_CS_GRAY ? 1 : 2;
 }

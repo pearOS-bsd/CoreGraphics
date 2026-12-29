@@ -22,6 +22,10 @@ struct gstate {
     pcg_float stroke[4]; bool sisgray; pcg_float sgray;
     pcg_float dash[16]; int ndash; pcg_float dphase; /* user space */
     pcg_float lw, miter; int cap, join; /* line width (user space), miter limit, cap 0 butt 1 round 2 square, join 0 miter 1 round 2 bevel */
+    pcg_pattern_ref fpat, spat; pcg_float fpc[4], spc[4]; bool fpgray, spgray; /* the fill and stroke patterns, and the colour of a stencil */
+    pcg_size phase;
+    pcg_colorspace_ref fcs, scs; /* set while the fill or stroke space is a pattern space */
+    bool stencil; /* inside the cell of a stencil pattern: colour calls are ignored */
     struct gstate *next;
 };
 struct pcg_context {
@@ -38,10 +42,14 @@ struct pcg_context {
     pcg_float bsx, bsy;        /* scale of the base transform (a layer of a scaled context): GetCTM leaves it out */
     void (*data_release)(void *info, void *data); void *data_info;
     struct pdfw *pdf;          /* a PDF context records the drawing instead of painting it */
+    int tiling;                /* pattern cells being drawn */
     pcg_affine tm; bool tmset; int tmode; pcg_float cspace, fsize; /* text state: matrix (identity until set), drawing mode */
 };
 
 void pcg_ctx_class(void);
+/* the patterns a graphics state holds (CGBitmapContext.c) */
+void pcg_pattern_release_state(struct gstate *g);
+void pcg_pattern_tile(struct pcg_context *c, const struct pcg_pattern *p, const pcg_float *comp, bool gray);
 /* a PDF context: what each drawing call records (CGPDFContext.c) */
 void pdfw_save(struct pcg_context *c);
 void pdfw_restore(struct pcg_context *c);
