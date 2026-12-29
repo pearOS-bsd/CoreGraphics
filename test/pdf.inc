@@ -398,3 +398,115 @@ static void pdfdraw(void) {
     pb_end(&p, "");
     draw_page("pattern", &p);
 }
+
+/* ---- writing ---- */
+struct sink { unsigned char b[1 << 17]; size_t n; int released; };
+static size_t sink_put(void *info, const void *d, size_t n) { struct sink *s = info; if (s->n + n <= sizeof s->b) { memcpy(s->b + s->n, d, n); s->n += n; } return n; }
+static void sink_release(void *info) { ((struct sink *)info)->released++; }
+static void scene(CGContextRef c, int which) {
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    switch (which) {
+    case 0:
+        CGContextSetRGBFillColor(c, 1, 0, 0, 1); CGContextFillRect(c, (CGRect){{2, 2}, {16, 12}});
+        CGContextSetGrayFillColor(c, 0.5, 1); CGContextFillEllipseInRect(c, (CGRect){{20, 4}, {16, 16}});
+        CGContextSetRGBStrokeColor(c, 0, 0, 1, 1); CGContextSetLineWidth(c, 3); CGContextStrokeRect(c, (CGRect){{4, 20}, {14, 14}});
+        CGContextMoveToPoint(c, 22, 24); CGContextAddCurveToPoint(c, 26, 40, 34, 20, 38, 36); CGContextStrokePath(c);
+        break;
+    case 1:
+        CGContextSaveGState(c); CGContextTranslateCTM(c, 20, 20); CGContextRotateCTM(c, 0.5); CGContextScaleCTM(c, 2, 1);
+        CGContextSetRGBFillColor(c, 0, 0.5, 0, 1); CGContextFillRect(c, (CGRect){{-6, -6}, {12, 12}});
+        CGContextSetRGBStrokeColor(c, 0, 0, 0, 1); CGContextSetLineWidth(c, 2); CGContextStrokeRect(c, (CGRect){{-8, -8}, {16, 16}});
+        CGContextRestoreGState(c);
+        CGContextSetAlpha(c, 0.5); CGContextSetRGBFillColor(c, 0, 0, 1, 1); CGContextFillRect(c, (CGRect){{0, 0}, {20, 20}});
+        break;
+    case 2:
+        CGContextSaveGState(c); CGContextAddEllipseInRect(c, (CGRect){{4, 4}, {32, 32}}); CGContextClip(c);
+        { CGFloat comp[12] = {1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1}, loc[3] = {0.2, 0.5, 1};
+          CGGradientRef g = CGGradientCreateWithColorComponents(rgb, comp, loc, 3);
+          CGContextDrawLinearGradient(c, g, (CGPoint){4, 0}, (CGPoint){36, 0}, 3); CGGradientRelease(g); }
+        CGContextRestoreGState(c);
+        CGContextClipToRect(c, (CGRect){{0, 0}, {40, 8}}); CGContextFillRect(c, (CGRect){{0, 0}, {40, 40}});
+        break;
+    case 3:
+        { static unsigned char img[16] = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 128, 128, 0, 128};
+          CGDataProviderRef dp = CGDataProviderCreateWithData(NULL, img, 16, NULL);
+          CGImageRef im = CGImageCreate(2, 2, 8, 32, 8, rgb, kCGImageAlphaPremultipliedLast, dp, NULL, 0, 0);
+          CGContextSetInterpolationQuality(c, 1);
+          CGContextDrawImage(c, (CGRect){{4, 4}, {32, 32}}, im); CGImageRelease(im); CGDataProviderRelease(dp); }
+        CGFloat d[2] = {4, 2}; CGContextSetLineDash(c, 0, d, 2); CGContextSetLineWidth(c, 2);
+        CGContextMoveToPoint(c, 0, 2); CGContextAddLineToPoint(c, 40, 2); CGContextStrokePath(c);
+        break;
+    }
+    CGColorSpaceRelease(rgb);
+}
+static void render(const char *tag, CGPDFDocumentRef d, size_t page) {
+    unsigned char px[40 * 40 * 4];
+    memset(px, 0, sizeof px);
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(px, 40, 40, 8, 160, rgb, kCGImageAlphaPremultipliedLast);
+    CGContextDrawPDFPage(c, CGPDFDocumentGetPage(d, page));
+    for (int y = 0; y < 40; y++) {
+        printf("%s.%02d ", tag, y);
+        for (int x = 0; x < 40; x++) { const unsigned char *q = px + y * 160 + x * 4; printf("%02x%02x%02x%02x", q[0], q[1], q[2], q[3]); }
+        printf("\n");
+    }
+    CGContextRelease(c); CGColorSpaceRelease(rgb);
+}
+static void pdfwrite(void) {
+    static struct sink sink;
+    CGDataConsumerCallbacks cb = {sink_put, sink_release};
+    CGDataConsumerRef dc = CGDataConsumerCreate(&sink, &cb);
+    CGRect media = {{0, 0}, {40, 40}};
+    CFDictionaryRef aux = th_have_cf() ? (CFDictionaryRef)th_dict("kCGPDFContextTitle=Title kCGPDFContextAuthor=Me") : NULL;
+    CGContextRef c = CGPDFContextCreate(dc, &media, aux);
+    pb("w.create", c != NULL);
+    CGDataConsumerRelease(dc);
+    if (!c) return;
+    printf("w.type %d\n", CGContextGetTypeID() == 0 ? 0 : 1);
+    printf("w.bitmap.width %zu\n", CGBitmapContextGetWidth(c));
+    px6("w.ctm", CGContextGetCTM(c));
+    px4("w.clip", CGContextGetClipBoundingBox(c));
+    for (int i = 0; i < 4; i++) {
+        CGPDFContextBeginPage(c, NULL);
+        if (i == 1) { px6("w.ctm.page", CGContextGetCTM(c)); px4("w.clip.page", CGContextGetClipBoundingBox(c)); }
+        scene(c, i);
+        CGPDFContextEndPage(c);
+    }
+    CGRect other = {{10, 20}, {100, 50}};
+    CGContextBeginPage(c, &other);
+    px4("w.clip.other", CGContextGetClipBoundingBox(c));
+    CGContextFillRect(c, other);
+    CGContextEndPage(c);
+    pb("w.notreleased", sink.released == 0);
+    CGPDFContextClose(c);
+    printf("w.released %d\n", sink.released);
+    CGContextRelease(c);
+    pb("w.header", sink.n > 8 && !memcmp(sink.b, "%PDF-1.", 7));
+    PB *p = calloc(1, sizeof *p);
+    if (sink.n > sizeof p->b) { pb("w.toobig", 1); free(p); return; }
+    memcpy(p->b, sink.b, sink.n); p->n = sink.n;
+    { const char *out = getenv("PDFOUT"); if (out) { FILE *f = fopen(out, "wb"); if (f) { fwrite(sink.b, 1, sink.n, f); fclose(f); } } }
+    { const char *in = getenv("PDFIN"); if (in) { FILE *f = fopen(in, "rb"); if (f) { p->n = fread(p->b, 1, sizeof p->b, f); fclose(f); } } }
+    CGPDFDocumentRef d = pb_open(p);
+    free(p);
+    pb("w.open", d != NULL);
+    if (!d) return;
+    printf("w.pages %zu\n", CGPDFDocumentGetNumberOfPages(d));
+    for (size_t i = 1; i <= CGPDFDocumentGetNumberOfPages(d); i++) {
+        char t[32];
+        for (int b = 0; b < 5; b++) { snprintf(t, sizeof t, "w.p%zu.box%d", i, b); px4(t, CGPDFPageGetBoxRect(CGPDFDocumentGetPage(d, i), b)); }
+    }
+    static const char *const keys[] = {"Title", "Author", "Creator"};
+    for (int i = 0; i < 3; i++) {
+        CGPDFStringRef s = NULL;
+        if (CGPDFDictionaryGetString(CGPDFDocumentGetInfo(d), keys[i], &s)) printf("w.info.%s %.*s\n", keys[i], (int)CGPDFStringGetLength(s), (const char *)CGPDFStringGetBytePtr(s));
+        else printf("w.info.%s none\n", keys[i]);
+    }
+    for (int i = 0; i < 4; i++) { char t[16]; snprintf(t, sizeof t, "w.draw%d", i); render(t, d, (size_t)i + 1); }
+    CGPDFDocumentRelease(d);
+    if (th_have_cf()) {
+        char b[64];
+        printf("w.key %s\n", th_cstr(kCGPDFContextMediaBox, b, sizeof b));
+        printf("w.key2 %s\n", th_cstr(kCGPDFContextTitle, b, sizeof b));
+    }
+}

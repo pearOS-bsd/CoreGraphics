@@ -297,6 +297,16 @@ PCG_EXPORT bool PCG(CGRectMakeWithDictionaryRepresentation)(pcg_cf d, pcg_rect *
 PCG_EXPORT int32_t PCG(CGWindowLevelForKey)(int32_t key);
 PCG_EXPORT int32_t PCG(CGShieldingWindowLevel)(void);
 PCG_EXPORT void PCG(CGPathApplyWithBlock)(pcg_path_ref p, const void *block);
+PCG_EXPORT pcg_context_ref PCG(CGPDFContextCreate)(pcg_data_consumer_ref consumer, const pcg_rect *media, pcg_cf aux);
+PCG_EXPORT pcg_context_ref PCG(CGPDFContextCreateWithURL)(pcg_cf url, const pcg_rect *media, pcg_cf aux);
+PCG_EXPORT void PCG(CGContextBeginPage)(pcg_context_ref c, const pcg_rect *media);
+PCG_EXPORT void PCG(CGContextEndPage)(pcg_context_ref c);
+PCG_EXPORT void PCG(CGPDFContextBeginPage)(pcg_context_ref c, pcg_cf page_info);
+PCG_EXPORT void PCG(CGPDFContextEndPage)(pcg_context_ref c);
+PCG_EXPORT void PCG(CGPDFContextClose)(pcg_context_ref c);
+PCG_EXPORT void PCG(CGPDFContextSetURLForRect)(pcg_context_ref c, pcg_cf url, pcg_rect r);
+PCG_EXPORT void PCG(CGPDFContextAddDestinationAtPoint)(pcg_context_ref c, pcg_cf name, pcg_point p);
+PCG_EXPORT void PCG(CGPDFContextSetDestinationForRect)(pcg_context_ref c, pcg_cf name, pcg_rect r);
 PCG_EXPORT struct CGPDFDocument *PCG(CGPDFDocumentCreateWithProvider)(pcg_provider_ref provider);
 PCG_EXPORT struct CGPDFDocument *PCG(CGPDFDocumentCreateWithURL)(pcg_cf url);
 PCG_EXPORT struct CGPDFDocument *PCG(CGPDFDocumentRetain)(struct CGPDFDocument *d);

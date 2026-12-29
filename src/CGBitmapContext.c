@@ -3,46 +3,10 @@
 #include "pcg_obj.h"
 #include "pcg_cs.h"
 #include "pcg_path.h"
+#include "pcg_ctx.h"
 
 static void ctx_init(void);
 struct pcg_context; static void clip_current(struct pcg_context *c, bool evenodd);
-enum { CS_RGB = 1, CS_GRAY = 2 };
-
-struct cmask { int ref; uint8_t m[]; }; /* path clip: 8-bit coverage per device pixel, shared between saved states */
-struct gstate {
-    struct cmask *mask;
-    pcg_affine ctm;
-    pcg_float fill[4]; /* r g b a, or gray in [0] */
-    pcg_float alpha;
-    pcg_rect clip;    /* device space, pixels, y down */
-    pcg_rect box;     /* bounding box of the clip, device space; CGRectNull when empty (what GetClipBoundingBox reports) */
-    int blend; int iq;
-    bool shadow; pcg_size soff; pcg_float sblur, scolor[4]; /* offset and blur are in base space; colour straight r g b a */
-    bool noaa, noaa_allowed; /* SetShouldAntialias(false), SetAllowsAntialiasing(false) */
-    pcg_float flatness;
-    signed char fsp, ssp; /* fill/stroke colour space as set: 0 initial (DeviceGray), 1 gray, 2 rgb */
-    bool isgray; pcg_float gray; /* fill colour was set in the gray space */
-    pcg_float stroke[4]; bool sisgray; pcg_float sgray;
-    pcg_float dash[16]; int ndash; pcg_float dphase; /* user space */
-    pcg_float lw, miter; int cap, join; /* line width (user space), miter limit, cap 0 butt 1 round 2 square, join 0 miter 1 round 2 bevel */
-    struct gstate *next;
-};
-struct pcg_context {
-    PCG_OBJ_HEAD
-    void *data; bool own;
-    size_t w, h, bpr, bpp;
-    int model;                 /* CS_* of the destination */
-    int off_a, off_r, off_g, off_b; /* byte offsets; -1 = none */
-    bool premul;
-    pcg_colorspace_ref cs; pcg_bitmap_info info;
-    struct gstate *gs;
-    pcg_path_ref path; /* current path, in device space */
-    struct tlayer *tl;         /* open transparency layers */
-    pcg_float bsx, bsy;        /* scale of the base transform (a layer of a scaled context): GetCTM leaves it out */
-    void (*data_release)(void *info, void *data); void *data_info;
-    pcg_affine tm; bool tmset; int tmode; pcg_float cspace, fsize; /* text state: matrix (identity until set), drawing mode */
-};
-
 static void mask_unref(struct cmask *m) { if (m && --m->ref == 0) free(m); }
 
 PCG_EXPORT pcg_context_ref PCG(CGBitmapContextCreate)(void *data, size_t width, size_t height, size_t bpc, size_t bpr,
@@ -101,10 +65,12 @@ PCG_EXPORT void PCG(CGContextSaveGState)(pcg_context_ref c) {
     PCG_CALL();
     struct gstate *g = malloc(sizeof *g); *g = *c->gs; g->next = c->gs; c->gs = g;
     if (g->mask) g->mask->ref++;
+    if (c->pdf) pdfw_save(c);
 }
 PCG_EXPORT void PCG(CGContextRestoreGState)(pcg_context_ref c) {
     PCG_CALL();
     if (!c->gs->next) return;
+    if (c->pdf) pdfw_restore(c);
     struct gstate *g = c->gs; c->gs = g->next; mask_unref(g->mask); free(g);
 }
 PCG_EXPORT void PCG(CGContextConcatCTM)(pcg_context_ref c, pcg_affine t) { PCG_CALL(); c->gs->ctm = PCG(CGAffineTransformConcat)(t, c->gs->ctm); }
@@ -115,6 +81,7 @@ PCG_EXPORT void PCG(CGContextRotateCTM)(pcg_context_ref c, pcg_float a) { PCG_CA
  * but GetCTM reports it relative to the device with y up, i.e. without our row flip. */
 PCG_EXPORT pcg_affine PCG(CGContextGetCTM)(pcg_context_ref c) {
     PCG_CALL();
+    if (c->pdf) return c->gs->ctm;
     pcg_affine flip = {c->bsx, 0, 0, -c->bsy, 0, (pcg_float)c->h};
     return PCG(CGAffineTransformConcat)(c->gs->ctm, PCG(CGAffineTransformInvert)(flip));
 }
@@ -125,6 +92,7 @@ PCG_EXPORT void PCG(CGContextSetBlendMode)(pcg_context_ref c, int m) { PCG_CALL(
 struct tlayer { struct tlayer *next; void *below; };
 static void ctx_fin(void *o) {
     struct pcg_context *c = o;
+    if (c->pdf) pdfw_free(c); /* writes the file out if the context was not closed */
     while (c->gs) { struct gstate *n = c->gs->next; mask_unref(c->gs->mask); free(c->gs); c->gs = n; }
     if (c->path) pcg_obj_release(c->path);
     pcg_obj_release(c->cs);
@@ -133,6 +101,7 @@ static void ctx_fin(void *o) {
     else if (c->own) free(c->data);
 }
 static void ctx_init(void) { pcg_obj_class(PCG_CLS_CONTEXT, "CGContext", ctx_fin, NULL); }
+void pcg_ctx_class(void) { ctx_init(); }
 static pcg_float clamp01(pcg_float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 PCG_EXPORT void PCG(CGContextSetRGBFillColor)(pcg_context_ref c, pcg_float r, pcg_float g, pcg_float b, pcg_float a) {
     PCG_CALL(); pcg_float *f = c->gs->fill; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a); c->gs->isgray = false; c->gs->fsp = 2;
@@ -143,7 +112,7 @@ PCG_EXPORT void PCG(CGContextSetGrayFillColor)(pcg_context_ref c, pcg_float g, p
 PCG_EXPORT void PCG(CGContextClipToRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL();
     pcg_affine t = c->gs->ctm;
-    if (t.b != 0 || t.c != 0) { /* rotated: through the path clip */
+    if (c->pdf || t.b != 0 || t.c != 0) { /* rotated: through the path clip */
         pcg_path_ref keep = c->path; c->path = NULL;
         PCG(CGContextAddRect)(c, r); clip_current(c, false);
         pcg_obj_release(c->path); c->path = keep;
@@ -383,7 +352,7 @@ static double *path_acc(struct pcg_context *c);
 PCG_EXPORT void PCG(CGContextFillRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL();
     pcg_affine t = c->gs->ctm;
-    if (t.b != 0 || t.c != 0) { /* rotated: through the path rasteriser */
+    if (c->pdf || t.b != 0 || t.c != 0) { /* rotated: through the path rasteriser */
         pcg_path_ref keep = c->path; c->path = NULL;
         PCG(CGContextAddRect)(c, r); fill_path(c, false);
         pcg_obj_release(c->path); c->path = keep;
@@ -394,7 +363,7 @@ PCG_EXPORT void PCG(CGContextFillRect)(pcg_context_ref c, pcg_rect r) {
 PCG_EXPORT void PCG(CGContextClearRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL();
     pcg_affine t = c->gs->ctm;
-    if (t.b != 0 || t.c != 0) return;
+    if (c->pdf || t.b != 0 || t.c != 0) return;
     int save = c->gs->blend; c->gs->blend = 17;
     paint(c, PCG(CGRectApplyAffineTransform)(r, t), true, false);
     c->gs->blend = save;
@@ -532,6 +501,7 @@ static void fill_path_raw(struct pcg_context *c, bool evenodd) {
 }
 static void fill_path(struct pcg_context *c, bool evenodd) {
     struct shpass s;
+    if (c->pdf) { pdfw_paint(c, c->path, evenodd ? 2 : 1, false); return; }
     if (c->path && shadow_begin(c, &s, (float)c->gs->fill[3])) { fill_path_raw(c, evenodd); shadow_end(c, &s, false); }
     fill_path_raw(c, evenodd);
 }
@@ -713,6 +683,7 @@ static void stroke_current_raw(struct pcg_context *c) {
 }
 static void stroke_current(struct pcg_context *c) {
     struct shpass s;
+    if (c->pdf) { pdfw_paint(c, c->path, 0, true); return; }
     if (c->path && shadow_begin(c, &s, (float)c->gs->stroke[3])) { stroke_current_raw(c); shadow_end(c, &s, false); }
     stroke_current_raw(c);
 }
@@ -772,6 +743,7 @@ static void clip_current(struct pcg_context *c, bool evenodd) {
     pcg_rect r;
     if (!c->path || !c->path->n) return; /* measured: an empty path leaves the clip alone */
     g->box = PCG(CGRectIntersection)(g->box, PCG(CGPathGetBoundingBox)(c->path));
+    if (c->pdf) { pdfw_clip(c, c->path, evenodd); return; }
     if (lone_axis_rect(c->path, &r) && !g->mask) {
         g->clip = PCG(CGRectIntersection)(g->clip, r);
         if (PCG(CGRectIsNull)(g->clip)) g->clip = (pcg_rect){{0, 0}, {0, 0}};
@@ -969,6 +941,7 @@ PCG_EXPORT void PCG(CGContextDrawLinearGradient)(pcg_context_ref c, pcg_gradient
     PCG_CALL();
     if (!g) return;
     struct shpass s;
+    if (c->pdf) { pdfw_gradient(c, g, start, 0, end, 0, false, options); return; }
     if (shadow_begin(c, &s, 1)) { linear_raw(c, g, start, end, options); shadow_end(c, &s, false); }
     linear_raw(c, g, start, end, options);
 }
@@ -1032,6 +1005,7 @@ PCG_EXPORT void PCG(CGContextDrawRadialGradient)(pcg_context_ref c, pcg_gradient
     PCG_CALL();
     if (!g) return;
     struct shpass s;
+    if (c->pdf) { pdfw_gradient(c, g, sc, sr, ec, er, true, options); return; }
     if (shadow_begin(c, &s, 1)) { radial_raw(c, g, sc, sr, ec, er, options); shadow_end(c, &s, false); }
     radial_raw(c, g, sc, sr, ec, er, options);
 }
@@ -1194,6 +1168,7 @@ static void image_raw(pcg_context_ref c, pcg_rect rect, pcg_image_ref im) {
 PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_image_ref im) {
     PCG_CALL();
     if (!im || (im->bpc != 8 && !im->mask)) return;
+    if (c->pdf) { pdfw_image(c, rect, im); return; }
     struct shpass s;
     if (shadow_begin(c, &s, im->mask ? (float)c->gs->fill[3] : 1)) { image_raw(c, rect, im); shadow_end(c, &s, false); }
     image_raw(c, rect, im);
@@ -1292,7 +1267,7 @@ PCG_EXPORT void PCG(CGContextStrokeLineSegments)(pcg_context_ref c, const pcg_po
 /* the mask is drawn into a gray picture of the context's size, which then multiplies the clip */
 PCG_EXPORT void PCG(CGContextClipToMask)(pcg_context_ref c, pcg_rect rect, pcg_image_ref im) {
     PCG_CALL();
-    if (!im) return;
+    if (!im || c->pdf) return; /* masks are not recorded in a PDF yet */
     size_t n = c->w * c->h;
     struct cmask *m = malloc(sizeof *m + n);
     if (!m) return;
@@ -1319,6 +1294,7 @@ PCG_EXPORT pcg_context_ref PCG(CGBitmapContextCreateWithData)(void *data, size_t
 /* ---- transparency layers: drawing goes to an empty picture of the same format, which is composited as one object ---- */
 PCG_EXPORT void PCG(CGContextBeginTransparencyLayer)(pcg_context_ref c, pcg_cf aux) {
     PCG_CALL(); (void)aux;
+    if (c->pdf) { PCG(CGContextSaveGState)(c); return; }
     struct tlayer *t = malloc(sizeof *t);
     void *fresh = calloc(c->h, c->bpr);
     if (!t || !fresh) { free(t); free(fresh); return; }
@@ -1333,6 +1309,7 @@ PCG_EXPORT void PCG(CGContextBeginTransparencyLayerWithRect)(pcg_context_ref c, 
 }
 PCG_EXPORT void PCG(CGContextEndTransparencyLayer)(pcg_context_ref c) {
     PCG_CALL();
+    if (c->pdf) { PCG(CGContextRestoreGState)(c); return; }
     struct tlayer *t = c->tl;
     if (!t) return;
     uint8_t *top = c->data;

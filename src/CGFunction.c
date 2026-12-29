@@ -3,7 +3,7 @@
  * objects with their lifecycle (the release callback runs when the last reference goes). */
 #include "pcg_fn.h"
 
-struct pcg_data_consumer { PCG_OBJ_HEAD void *info; pcg_data_consumer_callbacks cb; };
+#include "pcg_consumer.h"
 
 static void fn_fin(void *o) { struct pcg_function *f = o; if (f->cb.releaseInfo) f->cb.releaseInfo(f->info); free(f->domain); free(f->range); }
 static void dc_fin(void *o) { struct pcg_data_consumer *c = o; if (c->cb.releaseConsumer) c->cb.releaseConsumer(c->info); }
