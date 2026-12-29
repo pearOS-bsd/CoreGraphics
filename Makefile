@@ -1,7 +1,7 @@
 # Build and test the CoreGraphics slice.  BSD-2-Clause.
 CC ?= cc
 CFLAGS ?= -O1 -g -std=gnu11 -Wall -Wextra
-SRC = src/CGGeometry.c src/CGAffineTransform.c src/CGColorSpace.c src/CGColor.c src/CGPath.c src/CGBitmapContext.c src/CGImage.c src/CGGradient.c src/CGEvent.c src/CGFunction.c src/pcg_obj.c
+SRC = src/CGGeometry.c src/CGAffineTransform.c src/CGColorSpace.c src/CGColor.c src/CGPath.c src/CGBitmapContext.c src/CGImage.c src/CGGradient.c src/CGEvent.c src/CGFunction.c src/CGMisc.c src/CGColorExtra.c src/CGProviderExtra.c src/pcg_obj.c
 OBJS = $(patsubst src/%.c,$(OUT)/%.o,$(SRC))
 # on a Mac (or any system with CoreFoundation) the objects are real CF objects
 ifeq ($(shell uname),Darwin)
@@ -23,11 +23,11 @@ decls:
 	python3 tools/gen-decls.py
 
 # the test program linked against ours (real names; any OS)
-$(OUT)/test_ours: $(OUT)/libpearCG.a test/slice_test.c test/cfhelp.c test/api.h
+$(OUT)/test_ours: $(OUT)/libpearCG.a test/slice_test.c test/more.inc test/cfhelp.c test/api.h
 	$(CC) $(CFLAGS) -Iinclude -Itest test/slice_test.c test/cfhelp.c $(OUT)/libpearCG.a $(CFLIBS) -lm -o $@
 
 # macOS only: the same source against Apple's CoreGraphics
-$(OUT)/test_apple: test/slice_test.c test/cfhelp.c test/api.h
+$(OUT)/test_apple: test/slice_test.c test/more.inc test/cfhelp.c test/api.h
 	mkdir -p $(OUT)
 	$(CC) -O1 -std=gnu11 -DPCG_APPLE_TEST -Itest test/slice_test.c test/cfhelp.c -framework CoreGraphics -framework CoreFoundation -o $@
 

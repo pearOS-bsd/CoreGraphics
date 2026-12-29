@@ -17,6 +17,8 @@ struct gstate {
     pcg_rect clip;    /* device space, pixels, y down */
     pcg_rect box;     /* bounding box of the clip, device space; CGRectNull when empty (what GetClipBoundingBox reports) */
     int blend; int iq;
+    bool noaa, noaa_allowed; /* SetShouldAntialias(false), SetAllowsAntialiasing(false) */
+    pcg_float flatness;
     signed char fsp, ssp; /* fill/stroke colour space as set: 0 initial (DeviceGray), 1 gray, 2 rgb */
     bool isgray; pcg_float gray; /* fill colour was set in the gray space */
     pcg_float stroke[4]; bool sisgray; pcg_float sgray;
@@ -34,6 +36,9 @@ struct pcg_context {
     pcg_colorspace_ref cs; pcg_bitmap_info info;
     struct gstate *gs;
     pcg_path_ref path; /* current path, in device space */
+    struct tlayer *tl;         /* open transparency layers */
+    pcg_float bsx, bsy;        /* scale of the base transform (a layer of a scaled context): GetCTM leaves it out */
+    void (*data_release)(void *info, void *data); void *data_info;
     pcg_affine tm; bool tmset; int tmode; pcg_float cspace, fsize; /* text state: matrix (identity until set), drawing mode */
 };
 
@@ -47,7 +52,7 @@ PCG_EXPORT pcg_context_ref PCG(CGBitmapContextCreate)(void *data, size_t width, 
     ctx_init();
     struct pcg_context *c = pcg_obj_new(PCG_CLS_CONTEXT, sizeof *c);
     if (!c) return NULL;
-    c->cs = pcg_obj_retain(cs); c->info = info;
+    c->cs = pcg_obj_retain(cs); c->info = info; c->bsx = c->bsy = 1;
     c->w = width; c->h = height; c->model = cs->model == PCG_CS_GRAY ? CS_GRAY : CS_RGB;
     c->off_a = c->off_r = c->off_g = c->off_b = -1;
     if (c->model == CS_RGB) {
@@ -109,19 +114,22 @@ PCG_EXPORT void PCG(CGContextRotateCTM)(pcg_context_ref c, pcg_float a) { PCG_CA
  * but GetCTM reports it relative to the device with y up, i.e. without our row flip. */
 PCG_EXPORT pcg_affine PCG(CGContextGetCTM)(pcg_context_ref c) {
     PCG_CALL();
-    pcg_affine flip = {1, 0, 0, -1, 0, (pcg_float)c->h};
+    pcg_affine flip = {c->bsx, 0, 0, -c->bsy, 0, (pcg_float)c->h};
     return PCG(CGAffineTransformConcat)(c->gs->ctm, PCG(CGAffineTransformInvert)(flip));
 }
 PCG_EXPORT void PCG(CGContextSetAlpha)(pcg_context_ref c, pcg_float a) { PCG_CALL(); c->gs->alpha = a < 0 ? 0 : a > 1 ? 1 : a; }
 PCG_EXPORT void PCG(CGContextSetInterpolationQuality)(pcg_context_ref c, int q) { PCG_CALL(); c->gs->iq = q; }
 PCG_EXPORT int PCG(CGContextGetInterpolationQuality)(pcg_context_ref c) { PCG_CALL(); return c->gs->iq; }
 PCG_EXPORT void PCG(CGContextSetBlendMode)(pcg_context_ref c, int m) { PCG_CALL(); c->gs->blend = m; }
+struct tlayer { struct tlayer *next; void *below; };
 static void ctx_fin(void *o) {
     struct pcg_context *c = o;
     while (c->gs) { struct gstate *n = c->gs->next; mask_unref(c->gs->mask); free(c->gs); c->gs = n; }
     if (c->path) pcg_obj_release(c->path);
     pcg_obj_release(c->cs);
-    if (c->own) free(c->data);
+    while (c->tl) { struct tlayer *t = c->tl; c->tl = t->next; free(c->data); c->data = t->below; free(t); }
+    if (c->data_release) c->data_release(c->data_info, c->data);
+    else if (c->own) free(c->data);
 }
 static void ctx_init(void) { pcg_obj_class(PCG_CLS_CONTEXT, "CGContext", ctx_fin, NULL); }
 static pcg_float clamp01(pcg_float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -226,6 +234,7 @@ static void blend_px(struct pcg_context *c, uint8_t *p, const struct src *s, uns
     o = sb + div255(p[c->off_b] * keep); p[c->off_b] = o > 255 ? 255 : o;
     o = sa + div255(p[c->off_a] * keep); p[c->off_a] = o > 255 ? 255 : o;
 }
+static bool no_aa(const struct pcg_context *c) { return c->gs->noaa || c->gs->noaa_allowed; }
 static void paint(struct pcg_context *c, pcg_rect d, bool clear, bool stroke) {
     d = quant(d);
     long x0 = (long)floor(fmax(d.origin.x, 0)), y0 = (long)floor(fmax(d.origin.y, 0));
@@ -236,8 +245,10 @@ static void paint(struct pcg_context *c, pcg_rect d, bool clear, bool stroke) {
         for (long x = x0; x < x1; x++) {
             unsigned cov8 = cover8(d, x, y), cc = clipcov(c, x, y);
             if (cc != 255) cov8 = cov8 * cc / 255;
+            double cv = coverf(d, x, y) * clipf(c, x, y);
+            if (no_aa(c)) { cov8 = cov8 ? 255 : 0; cv = cov8 ? 1 : 0; } /* without anti-aliasing every touched pixel is painted */
             if (cov8 == 0) continue;
-            blend_px(c, row + (size_t)x * c->bpp, &s, cov8, coverf(d, x, y) * clipf(c, x, y));
+            blend_px(c, row + (size_t)x * c->bpp, &s, cov8, cv);
         }
     }
 }
@@ -358,6 +369,7 @@ static void composite_acc(struct pcg_context *c, const double *acc, bool evenodd
             unsigned cov8 = (unsigned)(v * 256.0 + 1e-9); if (cov8 > 255) cov8 = 255;
             unsigned cc = clipcov(c, x, y);
             if (cc != 255) cov8 = cov8 * cc / 255;
+            if (no_aa(c)) { cov8 = cov8 ? 255 : 0; v = cov8 ? 1 : 0; }
             if (cov8 == 0) continue;
             blend_px(c, (uint8_t *)c->data + (size_t)y * c->bpr + (size_t)x * c->bpp, &s, cov8, v);
         }
@@ -871,8 +883,24 @@ PCG_EXPORT pcg_image_ref PCG(CGBitmapContextCreateImage)(pcg_context_ref c) {
     return i;
 }
 
+/* one sample of a 1 2 4 or 8 bit single-component image, 0..255, after its decode array */
+static unsigned mask_sample(const struct pcg_image *im, size_t x, size_t y) {
+    const uint8_t *row = pcg_provider_bytes(im->prov) + im->off + y * im->bpr;
+    unsigned v = im->bpc == 8 ? row[x * (im->bpp / 8)] : (row[x * im->bpp / 8] >> (8 - im->bpc - x * im->bpp % 8)) & ((1u << im->bpc) - 1);
+    if (im->bpc != 8) v = v * 255 / ((1u << im->bpc) - 1);
+    if (im->decode) {
+        double d = im->decode[0] + (im->decode[1] - im->decode[0]) * v / 255.0;
+        v = (unsigned)(fmin(1.0, fmax(0.0, d)) * 255 + 0.5);
+    }
+    return v;
+}
 /* source pixel of an image as premultiplied 8-bit RGBA (a destination colour model is applied by the caller) */
 static void img_px(const struct pcg_image *im, size_t x, size_t y, unsigned out[4]) {
+    if (im->mask) { /* an image mask: sample 0 (after decode) paints, 255 does not */
+        unsigned v = mask_sample(im, x, y);
+        out[0] = out[1] = out[2] = 0; out[3] = 255 - v;
+        return;
+    }
     const uint8_t *p = pcg_provider_bytes(im->prov) + im->off + y * im->bpr + x * (im->bpp / 8);
     unsigned a = 255, r, g, b;
     unsigned ai = im->info & 0x1F;
@@ -886,6 +914,11 @@ static void img_px(const struct pcg_image *im, size_t x, size_t y, unsigned out[
         r = p[wr]; g = p[wg]; b = p[wb];
         if (ai >= 1 && ai <= 4) a = p[wa];
         if (ai == 3 || ai == 4) { r = div255(r * a); g = div255(g * a); b = div255(b * a); }
+    }
+    if (im->clip) { /* CGImageCreateWithMask: the mask scales the picture (nearest sample when the sizes differ) */
+        const struct pcg_image *m = im->clip;
+        unsigned v = mask_sample(m, x * m->w / im->w, y * m->h / im->h), k = m->mask ? 255 - v : v;
+        r = div255(r * k); g = div255(g * k); b = div255(b * k); a = div255(a * k);
     }
     out[0] = r; out[1] = g; out[2] = b; out[3] = a;
 }
@@ -918,7 +951,7 @@ static void axis_taps(double p, long n, bool flip, long *lo, long *up, int *k, b
 }
 PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_image_ref im) {
     PCG_CALL();
-    if (!im || im->bpc != 8) return;
+    if (!im || (im->bpc != 8 && !im->mask)) return;
     struct gstate *g = c->gs;
     pcg_affine t = g->ctm;
     rect = PCG(CGRectStandardize)(rect);
@@ -958,6 +991,11 @@ PCG_EXPORT void PCG(CGContextDrawImage)(pcg_context_ref c, pcg_rect rect, pcg_im
             for (int q = 0; q < 4; q++) {
                 unsigned l = lerp8(p00[q], p01[q], ky), u = lerp8(p10[q], p11[q], ky); /* vertical pass first */
                 v[q] = lerp8(l, u, kx);
+            }
+            if (im->mask) { /* the fill colour painted through the mask */
+                struct src f = make_src(c, false, false);
+                v[0] = (unsigned)(f.col[0] * (float)v[3]); v[1] = (unsigned)(f.col[1] * (float)v[3]); v[2] = (unsigned)(f.col[2] * (float)v[3]);
+                v[0] = rnd32(v[0] * f.A); v[1] = rnd32(v[1] * f.A); v[2] = rnd32(v[2] * f.A); v[3] = rnd32(v[3] * (float)g->fill[3]);
             }
             unsigned a = rnd32(v[3] * A), cr = rnd32(v[0] * A), cg = rnd32(v[1] * A), cb = rnd32(v[2] * A);
             if (c->model == CS_GRAY) { /* luminance of the straight colour, then premultiplied again (measured on translucent pixels) */
@@ -1028,3 +1066,132 @@ PCG_EXPORT pcg_point PCG(CGContextGetTextPosition)(pcg_context_ref c) { PCG_CALL
 PCG_EXPORT void PCG(CGContextSetTextDrawingMode)(pcg_context_ref c, int mode) { PCG_CALL(); c->tmode = mode; }
 PCG_EXPORT void PCG(CGContextSetCharacterSpacing)(pcg_context_ref c, pcg_float s) { PCG_CALL(); c->cspace = s; }
 PCG_EXPORT void PCG(CGContextSetFontSize)(pcg_context_ref c, pcg_float s) { PCG_CALL(); c->fsize = s; }
+
+/* ---- context switches.  Anti-aliasing changes pixels; the font smoothing and subpixel switches only concern text,
+ * which this library does not draw yet ---- */
+PCG_EXPORT void PCG(CGContextSetShouldAntialias)(pcg_context_ref c, bool on) { PCG_CALL(); c->gs->noaa = !on; }
+PCG_EXPORT void PCG(CGContextSetAllowsAntialiasing)(pcg_context_ref c, bool on) { PCG_CALL(); c->gs->noaa_allowed = !on; }
+PCG_EXPORT void PCG(CGContextSetShouldSmoothFonts)(pcg_context_ref c, bool on) { PCG_CALL(); (void)c; (void)on; }
+PCG_EXPORT void PCG(CGContextSetAllowsFontSmoothing)(pcg_context_ref c, bool on) { PCG_CALL(); (void)c; (void)on; }
+PCG_EXPORT void PCG(CGContextSetShouldSubpixelPositionFonts)(pcg_context_ref c, bool on) { PCG_CALL(); (void)c; (void)on; }
+PCG_EXPORT void PCG(CGContextSetAllowsFontSubpixelPositioning)(pcg_context_ref c, bool on) { PCG_CALL(); (void)c; (void)on; }
+PCG_EXPORT void PCG(CGContextSetShouldSubpixelQuantizeFonts)(pcg_context_ref c, bool on) { PCG_CALL(); (void)c; (void)on; }
+PCG_EXPORT void PCG(CGContextSetAllowsFontSubpixelQuantization)(pcg_context_ref c, bool on) { PCG_CALL(); (void)c; (void)on; }
+PCG_EXPORT void PCG(CGContextSetFlatness)(pcg_context_ref c, pcg_float f) { PCG_CALL(); c->gs->flatness = f; }
+
+PCG_EXPORT void PCG(CGContextResetClip)(pcg_context_ref c) {
+    PCG_CALL();
+    mask_unref(c->gs->mask); c->gs->mask = NULL;
+    c->gs->clip = (pcg_rect){{0, 0}, {(pcg_float)c->w, (pcg_float)c->h}}; c->gs->box = c->gs->clip;
+}
+PCG_EXPORT void PCG(CGContextStrokeLineSegments)(pcg_context_ref c, const pcg_point *pts, size_t n) {
+    PCG_CALL();
+    if (!pts) return;
+    PCG(CGContextBeginPath)(c);
+    for (size_t i = 0; i + 1 < n; i += 2) { PCG(CGContextMoveToPoint)(c, pts[i].x, pts[i].y); PCG(CGContextAddLineToPoint)(c, pts[i + 1].x, pts[i + 1].y); }
+    PCG(CGContextStrokePath)(c);
+}
+/* the mask is drawn into a gray picture of the context's size, which then multiplies the clip */
+PCG_EXPORT void PCG(CGContextClipToMask)(pcg_context_ref c, pcg_rect rect, pcg_image_ref im) {
+    PCG_CALL();
+    if (!im) return;
+    size_t n = c->w * c->h;
+    struct cmask *m = malloc(sizeof *m + n);
+    if (!m) return;
+    m->ref = 1;
+    pcg_context_ref g = PCG(CGBitmapContextCreate)(NULL, c->w, c->h, 8, c->w, pcg_cs_named("kCGColorSpaceDeviceGray"), 0);
+    if (!g) { free(m); return; }
+    g->gs->ctm = c->gs->ctm; g->gs->iq = c->gs->iq;
+    if (im->mask) { g->gs->fill[0] = g->gs->fill[1] = g->gs->fill[2] = 1; g->gs->gray = 1; g->gs->isgray = true; }
+    PCG(CGContextDrawImage)(g, rect, im);
+    const uint8_t *cov = g->data;
+    for (size_t i = 0; i < n; i++) m->m[i] = c->gs->mask ? (uint8_t)(cov[i] * c->gs->mask->m[i] / 255) : cov[i];
+    PCG(CGContextRelease)(g);
+    c->gs->box = PCG(CGRectIntersection)(c->gs->box, PCG(CGRectApplyAffineTransform)(rect, c->gs->ctm));
+    mask_unref(c->gs->mask); c->gs->mask = m;
+}
+PCG_EXPORT pcg_context_ref PCG(CGBitmapContextCreateWithData)(void *data, size_t width, size_t height, size_t bpc, size_t bpr, pcg_colorspace_ref cs,
+                                                              pcg_bitmap_info info, void (*release)(void *info, void *data), void *release_info) {
+    PCG_CALL();
+    pcg_context_ref c = PCG(CGBitmapContextCreate)(data, width, height, bpc, bpr, cs, info);
+    if (c && data) { c->data_release = release; c->data_info = release_info; }
+    return c;
+}
+
+/* ---- transparency layers: drawing goes to an empty picture of the same format, which is composited as one object ---- */
+PCG_EXPORT void PCG(CGContextBeginTransparencyLayer)(pcg_context_ref c, pcg_cf aux) {
+    PCG_CALL(); (void)aux;
+    struct tlayer *t = malloc(sizeof *t);
+    void *fresh = calloc(c->h, c->bpr);
+    if (!t || !fresh) { free(t); free(fresh); return; }
+    PCG(CGContextSaveGState)(c);
+    t->below = c->data; t->next = c->tl; c->tl = t; c->data = fresh;
+    c->gs->alpha = 1; c->gs->blend = 0;
+}
+PCG_EXPORT void PCG(CGContextBeginTransparencyLayerWithRect)(pcg_context_ref c, pcg_rect r, pcg_cf aux) {
+    PCG_CALL();
+    PCG(CGContextBeginTransparencyLayer)(c, aux);
+    PCG(CGContextClipToRect)(c, r);
+}
+PCG_EXPORT void PCG(CGContextEndTransparencyLayer)(pcg_context_ref c) {
+    PCG_CALL();
+    struct tlayer *t = c->tl;
+    if (!t) return;
+    uint8_t *top = c->data;
+    c->data = t->below; c->tl = t->next; free(t);
+    PCG(CGContextRestoreGState)(c);
+    float A = (float)c->gs->alpha;
+    for (size_t y = 0; y < c->h; y++)
+        for (size_t x = 0; x < c->w; x++) {
+            const uint8_t *s = top + y * c->bpr + x * c->bpp;
+            uint8_t *d = (uint8_t *)c->data + y * c->bpr + x * c->bpp;
+            unsigned cc = clipcov(c, (long)x, (long)y);
+            if (!cc) continue;
+            if (c->model == CS_GRAY) { unsigned g = rnd32(s[0] * A), v = g + div255(d[0] * 255); d[0] = v > 255 ? 255 : v; continue; }
+            unsigned a = rnd32(s[c->off_a] * A), r = rnd32(s[c->off_r] * A), g = rnd32(s[c->off_g] * A), b = rnd32(s[c->off_b] * A);
+            if (cc != 255) { a = div255(a * cc); r = div255(r * cc); g = div255(g * cc); b = div255(b * cc); }
+            unsigned keep = 255 - a, o;
+            o = r + div255(d[c->off_r] * keep); d[c->off_r] = o > 255 ? 255 : o;
+            o = g + div255(d[c->off_g] * keep); d[c->off_g] = o > 255 ? 255 : o;
+            o = b + div255(d[c->off_b] * keep); d[c->off_b] = o > 255 ? 255 : o;
+            o = a + div255(d[c->off_a] * keep); d[c->off_a] = o > 255 ? 255 : o;
+        }
+    free(top);
+}
+
+/* ---- CGLayer: a picture of the context's kind, drawn later ---- */
+struct pcg_layer { PCG_OBJ_HEAD pcg_size size; pcg_context_ref ctx; };
+static void layer_fin(void *o) { pcg_obj_release(((struct pcg_layer *)o)->ctx); }
+static void layer_init(void) { pcg_obj_class(PCG_CLS_LAYER, "CGLayer", layer_fin, NULL); }
+PCG_EXPORT pcg_layer_ref PCG(CGLayerCreateWithContext)(pcg_context_ref c, pcg_size size, pcg_cf aux) {
+    PCG_CALL(); (void)aux;
+    if (!c || !(size.width > 0) || !(size.height > 0)) return NULL;
+    pcg_affine t = c->gs->ctm;
+    pcg_float sx = hypot(t.a, t.b), sy = hypot(t.c, t.d);
+    size_t w = (size_t)ceil(size.width * sx), h = (size_t)ceil(size.height * sy);
+    pcg_context_ref l = PCG(CGBitmapContextCreate)(NULL, w, h, 8, 0, pcg_cs_named("kCGColorSpaceDeviceRGB"), 2 | 0x2000);
+    if (!l) return NULL;
+    PCG(CGContextScaleCTM)(l, sx, sy);
+    l->bsx = sx; l->bsy = sy;
+    layer_init();
+    struct pcg_layer *y = pcg_obj_new(PCG_CLS_LAYER, sizeof *y);
+    if (!y) { PCG(CGContextRelease)(l); return NULL; }
+    y->size = size; y->ctx = l;
+    return y;
+}
+PCG_EXPORT pcg_layer_ref PCG(CGLayerRetain)(pcg_layer_ref l) { PCG_CALL(); return pcg_obj_retain(l); }
+PCG_EXPORT void PCG(CGLayerRelease)(pcg_layer_ref l) { PCG_CALL(); pcg_obj_release(l); }
+PCG_EXPORT unsigned long PCG(CGLayerGetTypeID)(void) { PCG_CALL(); layer_init(); return pcg_obj_typeid(PCG_CLS_LAYER); }
+PCG_EXPORT pcg_context_ref PCG(CGLayerGetContext)(pcg_layer_ref l) { PCG_CALL(); return l ? l->ctx : NULL; }
+PCG_EXPORT pcg_size PCG(CGLayerGetSize)(pcg_layer_ref l) { PCG_CALL(); return l ? l->size : (pcg_size){0, 0}; }
+PCG_EXPORT void PCG(CGContextDrawLayerInRect)(pcg_context_ref c, pcg_rect r, pcg_layer_ref l) {
+    PCG_CALL();
+    if (!l) return;
+    pcg_image_ref im = PCG(CGBitmapContextCreateImage)(l->ctx);
+    PCG(CGContextDrawImage)(c, r, im);
+    PCG(CGImageRelease)(im);
+}
+PCG_EXPORT void PCG(CGContextDrawLayerAtPoint)(pcg_context_ref c, pcg_point p, pcg_layer_ref l) {
+    PCG_CALL();
+    if (l) PCG(CGContextDrawLayerInRect)(c, (pcg_rect){p, l->size}, l);
+}

@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/types.h>
 #include <float.h>
 #include <math.h>
 
@@ -59,5 +60,10 @@ typedef const void *pcg_cf;  /* CFStringRef and other CF types: same ABI, header
 typedef struct { int type; pcg_point *points; } pcg_path_element;
 typedef void (*pcg_path_applier)(void *info, const pcg_path_element *element);
 typedef uint32_t pcg_bitmap_info;
+typedef struct pcg_layer *pcg_layer_ref;
+typedef struct { unsigned version; const void *(*getBytePointer)(void *info); void (*releaseBytePointer)(void *info, const void *pointer);
+    size_t (*getBytesAtPosition)(void *info, void *buffer, off_t position, size_t count); void (*releaseInfo)(void *info); } pcg_direct_callbacks;
+typedef struct { unsigned version; size_t (*getBytes)(void *info, void *buffer, size_t count); off_t (*skipForward)(void *info, off_t count);
+    void (*rewind)(void *info); void (*releaseInfo)(void *info); } pcg_sequential_callbacks;
 #include "pcg_decls.h"
 #endif

@@ -22,4 +22,6 @@ typedef pcg_event_ref CGEventRef; typedef pcg_event_source_ref CGEventSourceRef;
 typedef uint32_t CGEventType; typedef uint32_t CGEventField; typedef uint32_t CGMouseButton; typedef uint16_t CGKeyCode; typedef uint64_t CGEventFlags;
 typedef uint64_t CGEventTimestamp; typedef uint32_t CGScrollEventUnit; typedef uint16_t UniChar; typedef unsigned long UniCharCount; typedef uint32_t CGEventSuppressionState;
 enum { kCGBlendModeNormal = 0, kCGBlendModeCopy = 17 };
+typedef const void *CFDictionaryRef, *CFStringRef, *CFArrayRef, *CFURLRef; typedef void *CFMutableDataRef;
+typedef pcg_layer_ref CGLayerRef; typedef pcg_direct_callbacks CGDataProviderDirectCallbacks; typedef pcg_sequential_callbacks CGDataProviderSequentialCallbacks;
 #endif

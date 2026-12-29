@@ -8,6 +8,8 @@
 int th_have_cf(void); const void *th_str(const char *); void th_free(const void *); const char *th_cstr(const void *, char *, size_t);
 unsigned long th_typeid(const void *); long th_retaincount(const void *); void th_retain(const void *); int th_equal(const void *, const void *);
 long th_datalen(const void *); const unsigned char *th_databytes(const void *); const void *th_cfdata(const unsigned char *, long);
+const void *th_dict(const char *); const char *th_dictdesc(const void *, char *, size_t); const void *th_array(const void **, long);
+const void *th_fileurl(const char *); const void *th_mutabledata(void);
 
 static void pd(const char *tag, double v) { printf("%s %a\n", tag, v); }
 static void pp(const char *tag, CGPoint p) { printf("%s %a %a\n", tag, p.x, p.y); }
@@ -1528,7 +1530,7 @@ static void objs(void) {
     }
     pb("obj.fn.nullcb", CGFunctionCreate(&tag1, 1, dom, 4, rng, NULL) != NULL);
     int tag2 = 5;
-    struct { const char *n; int put, rel; } C[] = {{"ok", 1, 1}, {"noput", 0, 1}, {"norel", 1, 0}, {"none", 0, 0}};
+    struct { const char *n; int put, rel; } C[] = {{"ok", 1, 1}, /* without putBytes Apple crashes on the last release */ {"norel", 1, 0}};
     for (size_t i = 0; i < sizeof C / sizeof *C; i++) {
         CGDataConsumerCallbacks cb = {C[i].put ? dc_putb : NULL, C[i].rel ? dc_release : NULL};
         dc_rel = 0; CGDataConsumerRef c = CGDataConsumerCreate(&tag2, &cb);
@@ -1560,6 +1562,8 @@ static void objs(void) {
 #endif
 }
 
+#include "more.inc"
+
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
@@ -1585,6 +1589,15 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "ctx2")) ctx2();
     if (all || !strcmp(which, "ditherprobe3")) ditherprobe3();
     if (all || !strcmp(which, "objs")) objs();
+    if (all || !strcmp(which, "dicts")) dicts();
+    if (all || !strcmp(which, "levels")) levels();
+    if (all || !strcmp(which, "colors2")) colors2();
+    if (all || !strcmp(which, "switches")) switches();
+    if (all || !strcmp(which, "gradcolors")) gradcolors();
+    if (all || !strcmp(which, "providers")) providers();
+    if (all || !strcmp(which, "masks")) masks();
+    if (all || !strcmp(which, "layers")) layers();
+    if (all || !strcmp(which, "applyblock")) applyblock();
     if (!strcmp(which, "events")) events(); /* not in "all": the CI runs it on its own, a crash there must not lose the rest */
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
