@@ -1,7 +1,15 @@
 /* CGColorSpace: device spaces and a few named spaces (no ICC data yet: components and models only). BSD-2-Clause. */
 #include "pcg_cs.h"
 
-static void cs_init(void) { pcg_obj_class(PCG_CLS_COLORSPACE, "CGColorSpace", NULL, NULL); }
+static void cs_fin(void *o) { struct pcg_colorspace *c = o; pcg_obj_release(c->under); free(c->table); pcg_profile_free(c->prof); }
+static void cs_init(void) { pcg_obj_class(PCG_CLS_COLORSPACE, "CGColorSpace", cs_fin, NULL); }
+void pcg_cs_class(void) { cs_init(); }
+pcg_colorspace_ref pcg_cs_new(int model, int ncomp, const char *name, int flags) {
+    cs_init();
+    struct pcg_colorspace *c = pcg_obj_new(PCG_CLS_COLORSPACE, sizeof *c);
+    if (c) { c->model = model; c->ncomp = ncomp; c->name = name; c->flags = flags; }
+    return c;
+}
 
 static struct { const char *name; int model, ncomp; bool device; int flags; pcg_colorspace_ref obj; } table[] = { /* flags as macOS 26.7.2 answers */
     {"kCGColorSpaceDeviceRGB", PCG_CS_RGB, 3, true, 0, 0},
@@ -27,6 +35,8 @@ static struct { const char *name; int model, ncomp; bool device; int flags; pcg_
     {"kCGColorSpaceDisplayP3_PQ", PCG_CS_RGB, 3, false, PCG_CSF_WIDE | PCG_CSF_PQ, 0},
     {"kCGColorSpaceDisplayP3_HLG", PCG_CS_RGB, 3, false, PCG_CSF_WIDE | PCG_CSF_HLG, 0},
     {"kCGColorSpaceAdobeRGB1998", PCG_CS_RGB, 3, false, PCG_CSF_WIDE, 0},
+    {"kCGColorSpaceLinearDisplayP3", PCG_CS_RGB, 3, false, PCG_CSF_WIDE, 0},
+    {"kCGColorSpaceExtendedLinearDisplayP3", PCG_CS_RGB, 3, false, PCG_CSF_WIDE | PCG_CSF_EXTENDED, 0},
     {"kCGColorSpaceGenericLab", PCG_CS_LAB, 3, false, 0, 0},
     {"kCGColorSpaceACESCGLinear", PCG_CS_RGB, 3, false, PCG_CSF_WIDE, 0},
     {"kCGColorSpaceGenericXYZ", PCG_CS_XYZ, 3, false, PCG_CSF_EXTENDED, 0},
@@ -52,7 +62,7 @@ PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceRGB)(void) { PCG_CALL(
 PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceGray)(void) { PCG_CALL(); return pcg_obj_retain(pcg_cs_named("kCGColorSpaceDeviceGray")); }
 PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceCMYK)(void) { PCG_CALL(); return pcg_obj_retain(pcg_cs_named("kCGColorSpaceDeviceCMYK")); }
 PCG_EXPORT size_t PCG(CGColorSpaceGetNumberOfComponents)(pcg_colorspace_ref cs) { PCG_CALL(); return (size_t)cs->ncomp; }
-PCG_EXPORT int PCG(CGColorSpaceGetModel)(pcg_colorspace_ref cs) { PCG_CALL(); static const int m[] = {-1, 1, 0, 2, 3, 7}; /* CGColorSpaceModel of RGB, gray, CMYK, Lab, XYZ */
+PCG_EXPORT int PCG(CGColorSpaceGetModel)(pcg_colorspace_ref cs) { PCG_CALL(); static const int m[] = {-1, 1, 0, 2, 3, 7, 5, 6}; /* CGColorSpaceModel of RGB, gray, CMYK, Lab, XYZ, indexed, pattern */
     return m[cs->model]; }
 PCG_EXPORT void PCG(CGColorSpaceRelease)(pcg_colorspace_ref cs) { PCG_CALL(); pcg_obj_release(cs); }
 PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceRetain)(pcg_colorspace_ref cs) { PCG_CALL(); return pcg_obj_retain(cs); }
@@ -68,6 +78,7 @@ PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateWithName)(pcg_cf name) {
 PCG_EXPORT pcg_cf PCG(CGColorSpaceGetName)(pcg_colorspace_ref cs) {
     PCG_CALL();
     struct pcg_colorspace *m = (struct pcg_colorspace *)cs;
+    if (!cs || !cs->name[0]) return NULL;
     if (!m->namestr) m->namestr = CFStringCreateWithCString(NULL, cs->name, kCFStringEncodingUTF8); /* borrowed by callers, as Apple's */
     return m->namestr;
 }

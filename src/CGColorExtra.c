@@ -30,7 +30,7 @@ PCG_EXPORT pcg_color_ref PCG(CGColorGetConstantColor)(pcg_cf name) {
     return NULL;
 }
 PCG_EXPORT pcg_cf PCG(CGColorSpaceCopyName)(pcg_colorspace_ref cs) {
-    PCG_CALL(); return cs ? CFStringCreateWithCString(NULL, cs->name, kCFStringEncodingUTF8) : NULL;
+    PCG_CALL(); return cs && cs->name[0] ? CFStringCreateWithCString(NULL, cs->name, kCFStringEncodingUTF8) : NULL;
 }
 PCG_EXPORT pcg_gradient_ref PCG(CGGradientCreateWithColors)(pcg_colorspace_ref cs, pcg_cf array, const pcg_float *locs) {
     PCG_CALL();
@@ -63,7 +63,7 @@ PCG_EXPORT bool PCG(CGColorSpaceUsesExtendedRange)(pcg_colorspace_ref cs) { PCG_
 PCG_EXPORT bool PCG(CGColorSpaceIsPQBased)(pcg_colorspace_ref cs) { PCG_CALL(); return cs && (cs->flags & PCG_CSF_PQ); }
 PCG_EXPORT bool PCG(CGColorSpaceIsHLGBased)(pcg_colorspace_ref cs) { PCG_CALL(); return cs && (cs->flags & PCG_CSF_HLG); }
 PCG_EXPORT bool PCG(CGColorSpaceUsesITUR_2100TF)(pcg_colorspace_ref cs) { PCG_CALL(); return cs && (cs->flags & (PCG_CSF_PQ | PCG_CSF_HLG)); }
-PCG_EXPORT bool PCG(CGColorSpaceSupportsOutput)(pcg_colorspace_ref cs) { PCG_CALL(); return cs != NULL; }
+PCG_EXPORT bool PCG(CGColorSpaceSupportsOutput)(pcg_colorspace_ref cs) { PCG_CALL(); return cs != NULL && cs->model != PCG_CS_INDEXED; }
 /* indexed and pattern spaces are not made yet: no space here has a base or a colour table */
-PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceGetBaseColorSpace)(pcg_colorspace_ref cs) { PCG_CALL(); (void)cs; return NULL; }
-PCG_EXPORT size_t PCG(CGColorSpaceGetColorTableCount)(pcg_colorspace_ref cs) { PCG_CALL(); (void)cs; return 0; }
+PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceGetBaseColorSpace)(pcg_colorspace_ref cs) { PCG_CALL(); return cs ? cs->under : NULL; }
+PCG_EXPORT size_t PCG(CGColorSpaceGetColorTableCount)(pcg_colorspace_ref cs) { PCG_CALL(); return cs && cs->model == PCG_CS_INDEXED ? cs->ntable : 0; }
