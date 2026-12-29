@@ -20,9 +20,13 @@ library and ours and compares the output line by line: 25,343 of 26,658 lines eq
 * **Close, with known pixel differences:** curve flattening and self-crossing fills, strokes (diagonal, thin, curved,
   sharp joins), image resampling (off by one), path and image-mask clipping (off by one), transparency layers and
   CGLayer (off by one), drawing without anti-aliasing (a few pixels at sharp tips).
-* **Known gaps:** no colour management (sRGB or Generic colours drawn into a DeviceRGB bitmap are copied, Apple
-  converts them), no text, no fonts, no PDF, no shadows, no patterns, no shading drawing, no indexed, pattern or ICC
-  colour spaces, bitmap contexts only with 8 bits per component.
+* **Round 7 (2026-12-29):** shadows (`SetShadow`, `SetShadowWithColor`), axial and radial `CGShading`, stroked outlines
+  (`CGPathCreateCopyByStrokingPath`, `ReplacePathWithStrokedPath`, straight lines equal element for element), colour
+  matching between the named spaces (matrix and curve, no ICC data), fill and stroke colours matched to the destination.
+* **Known gaps:** no ICC profiles (CMYK is the plain ink model, Lab differs slightly), no text, no fonts, no PDF, no
+  patterns, no indexed or ICC colour spaces, bitmap contexts only with 8 bits per component.  Outlines of curves match
+  in shape, not element by element; dashes are not applied to outlines; gradient colours and images in other colour
+  spaces are not matched yet.
 * **Stubs:** the font smoothing and subpixel switches do nothing (there is no text), flatness is stored and not used,
   `CGColorSpaceGetBaseColorSpace` / `GetColorTableCount` answer NULL / 0, `SupportsOutput` answers true.
 * **CGEvent / CGEventSource (SkyLight's job on a Mac):** a partial data model.  Apple fills many private fields of a
