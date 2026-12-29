@@ -23,5 +23,13 @@ typedef uint32_t CGEventType; typedef uint32_t CGEventField; typedef uint32_t CG
 typedef uint64_t CGEventTimestamp; typedef uint32_t CGScrollEventUnit; typedef uint16_t UniChar; typedef unsigned long UniCharCount; typedef uint32_t CGEventSuppressionState;
 enum { kCGBlendModeNormal = 0, kCGBlendModeCopy = 17 };
 typedef const void *CFDictionaryRef, *CFStringRef, *CFArrayRef, *CFURLRef; typedef void *CFMutableDataRef;
+typedef struct CGPDFDocument *CGPDFDocumentRef; typedef struct CGPDFPage *CGPDFPageRef; typedef struct CGPDFDictionary *CGPDFDictionaryRef;
+typedef struct CGPDFArray *CGPDFArrayRef; typedef struct CGPDFStream *CGPDFStreamRef; typedef struct CGPDFString *CGPDFStringRef; typedef pdfobj *CGPDFObjectRef;
+typedef struct CGPDFContentStream *CGPDFContentStreamRef; typedef struct CGPDFScanner *CGPDFScannerRef; typedef struct CGPDFOperatorTable *CGPDFOperatorTableRef;
+typedef int CGPDFObjectType, CGPDFBox, CGPDFDataFormat; typedef unsigned char CGPDFBoolean; typedef long CGPDFInteger; typedef pcg_float CGPDFReal;
+typedef const void *CFDataRef, *CFDateRef;
+enum { kCGPDFObjectTypeNull = 1, kCGPDFObjectTypeBoolean, kCGPDFObjectTypeInteger, kCGPDFObjectTypeReal, kCGPDFObjectTypeName, kCGPDFObjectTypeString,
+       kCGPDFObjectTypeArray, kCGPDFObjectTypeDictionary, kCGPDFObjectTypeStream };
+enum { kCGPDFMediaBox = 0, kCGPDFCropBox, kCGPDFBleedBox, kCGPDFTrimBox, kCGPDFArtBox };
 typedef pcg_shading_ref CGShadingRef; typedef pcg_layer_ref CGLayerRef; typedef pcg_direct_callbacks CGDataProviderDirectCallbacks; typedef pcg_sequential_callbacks CGDataProviderSequentialCallbacks;
 #endif

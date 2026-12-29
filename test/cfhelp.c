@@ -48,6 +48,8 @@ const char *th_dictdesc(const void *d, char *out, size_t n) {
     }
     return out;
 }
+double th_datetime(const void *d) { return CFDateGetAbsoluteTime((CFDateRef)d); }
+long th_count(const void *a) { return a ? (long)CFArrayGetCount((CFArrayRef)a) : -1; }
 const void *th_array(const void **v, long n) { return CFArrayCreate(NULL, v, n, &kCFTypeArrayCallBacks); }
 const void *th_fileurl(const char *path) { return CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)path, (CFIndex)strlen(path), false); }
 const void *th_mutabledata(void) { return CFDataCreateMutable(NULL, 0); }
@@ -58,6 +60,8 @@ const void *th_array(const void **v, long n) { (void)v; (void)n; return NULL; }
 const void *th_fileurl(const char *p) { (void)p; return NULL; }
 const void *th_mutabledata(void) { return NULL; }
 int th_have_cf(void) { return 0; }
+double th_datetime(const void *d) { (void)d; return 0; }
+long th_count(const void *a) { (void)a; return -1; }
 const void *th_str(const char *s) { (void)s; return NULL; }
 void th_free(const void *o) { (void)o; }
 const char *th_cstr(const void *s, char *buf, size_t n) { (void)s; (void)buf; (void)n; return "n/a"; }
