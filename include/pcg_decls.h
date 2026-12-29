@@ -56,6 +56,7 @@ PCG_EXPORT void PCG(CGContextFillPath)(pcg_context_ref c);
 PCG_EXPORT void PCG(CGContextEOFillPath)(pcg_context_ref c);
 PCG_EXPORT void PCG(CGContextFillEllipseInRect)(pcg_context_ref c, pcg_rect r);
 PCG_EXPORT void PCG(CGContextStrokePath)(pcg_context_ref c);
+PCG_EXPORT void PCG(CGContextReplacePathWithStrokedPath)(pcg_context_ref c);
 PCG_EXPORT void PCG(CGContextSetLineDash)(pcg_context_ref c, pcg_float phase, const pcg_float *lengths, size_t count);
 PCG_EXPORT void PCG(CGContextSetLineWidth)(pcg_context_ref c, pcg_float w);
 PCG_EXPORT void PCG(CGContextSetLineCap)(pcg_context_ref c, int cap);
@@ -328,6 +329,7 @@ PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByTransformingPath)(pcg_path_ref s, 
 PCG_EXPORT pcg_path_ref PCG(CGPathCreateMutableCopyByTransformingPath)(pcg_path_ref s, const pcg_affine *m);
 PCG_EXPORT bool PCG(CGPathContainsPoint)(pcg_path_ref p, const pcg_affine *m, pcg_point pt, bool eo);
 PCG_EXPORT bool PCG(CGPathIsRect)(pcg_path_ref p, pcg_rect *rect);
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByStrokingPath)(pcg_path_ref path, const pcg_affine *transform, pcg_float width, int cap_, int join_, pcg_float miter);
 PCG_EXPORT pcg_provider_ref PCG(CGDataProviderCreateDirect)(void *info, off_t size, const pcg_direct_callbacks *cb);
 PCG_EXPORT pcg_provider_ref PCG(CGDataProviderCreateSequential)(void *info, const pcg_sequential_callbacks *cb);
 PCG_EXPORT pcg_provider_ref PCG(CGDataProviderCreateWithFilename)(const char *path);

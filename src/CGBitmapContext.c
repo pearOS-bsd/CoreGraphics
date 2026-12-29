@@ -708,6 +708,18 @@ static void stroke_current(struct pcg_context *c) {
     stroke_current_raw(c);
 }
 PCG_EXPORT void PCG(CGContextStrokePath)(pcg_context_ref c) { PCG_CALL(); stroke_current(c); PCG(CGContextBeginPath)(c); }
+/* the stroked outline replaces the current path: made in user space, where the line width is measured (dashes are not
+ * applied yet) */
+PCG_EXPORT void PCG(CGContextReplacePathWithStrokedPath)(pcg_context_ref c) {
+    PCG_CALL();
+    if (!c->path || !c->path->n) return;
+    struct gstate *g = c->gs;
+    pcg_path_ref user = PCG(CGContextCopyPath)(c);
+    pcg_path_ref out = PCG(CGPathCreateCopyByStrokingPath)(user, &g->ctm, g->lw, g->cap, g->join, g->miter);
+    PCG(CGPathRelease)(user);
+    pcg_obj_release(c->path);
+    c->path = out;
+}
 PCG_EXPORT void PCG(CGContextSetLineDash)(pcg_context_ref c, pcg_float phase, const pcg_float *lengths, size_t count) {
     PCG_CALL();
     struct gstate *g = c->gs;

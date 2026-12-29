@@ -348,3 +348,53 @@ static void shadings(void) {
     }
     CGColorSpaceRelease(rgb);
 }
+
+/* stroked outlines as paths */
+static void pathel(const char *tag, CGPathRef p, int curves) {
+    printf("%s %d", tag, p != NULL);
+    if (p) { CGRect r = CGPathGetPathBoundingBox(p); if (curves) printf(" %.0f %.0f %.0f %.0f", r.origin.x, r.origin.y, r.size.width, r.size.height); }
+    printf("\n");
+}
+static int so_i; static const char *so_tag;
+static void so_apply(void *info, const CGPathElement *e) {
+    (void)info; static const int n[] = {1, 1, 2, 3, 0};
+    printf("%s.el%d %d", so_tag, so_i++, (int)e->type);
+    for (int i = 0; i < n[e->type]; i++) printf(" %a %a", (double)(float)e->points[i].x, (double)(float)e->points[i].y);
+    printf("\n");
+}
+static void strokepaths(void) {
+    CGMutablePathRef P[9];
+    for (int i = 0; i < 9; i++) P[i] = CGPathCreateMutable();
+    CGPathMoveToPoint(P[0], NULL, 10, 10); CGPathAddLineToPoint(P[0], NULL, 30, 10);
+    CGPathMoveToPoint(P[1], NULL, 10, 10); CGPathAddLineToPoint(P[1], NULL, 30, 10); CGPathAddLineToPoint(P[1], NULL, 30, 30); CGPathAddLineToPoint(P[1], NULL, 5, 22);
+    CGPathAddRect(P[2], NULL, CGRectMake(10, 10, 20, 20));
+    CGPathMoveToPoint(P[3], NULL, 10, 10); CGPathAddLineToPoint(P[3], NULL, 40, 15); CGPathAddLineToPoint(P[3], NULL, 20, 35); CGPathCloseSubpath(P[3]);
+    CGPathMoveToPoint(P[4], NULL, 0, 0); CGPathAddQuadCurveToPoint(P[4], NULL, 10, 20, 20, 0);
+    CGPathMoveToPoint(P[5], NULL, 5, 5); CGPathAddLineToPoint(P[5], NULL, 5, 5);
+    CGPathMoveToPoint(P[6], NULL, 0, 0); CGPathAddLineToPoint(P[6], NULL, 10, 0); CGPathAddLineToPoint(P[6], NULL, 30, 0); CGPathMoveToPoint(P[6], NULL, 40, 0); CGPathAddLineToPoint(P[6], NULL, 40, 9);
+    CGPathMoveToPoint(P[7], NULL, 0, 0); CGPathAddLineToPoint(P[7], NULL, 100, 0); CGPathAddLineToPoint(P[7], NULL, 0, 10);
+    CGPathMoveToPoint(P[8], NULL, 0, 0); CGPathAddLineToPoint(P[8], NULL, 10, 0); CGPathAddLineToPoint(P[8], NULL, 0, 0);
+    char t[48];
+    for (int i = 0; i < 9; i++) for (int v = 0; v < 3; v++) {
+        CGAffineTransform m = CGAffineTransformMake(2, 0.5, 0, 3, 1, -2);
+        CGPathRef s = CGPathCreateCopyByStrokingPath(P[i], i == 3 && v == 2 ? &m : NULL, 4, v, v, i == 7 && v == 0 ? 100 : 10);
+        sprintf(t, "so.p%d.v%d", i, v); so_tag = t; so_i = 0;
+        if (s) CGPathApply(s, NULL, so_apply);
+        CGPathRelease(s);
+    }
+    CGMutablePathRef cur = CGPathCreateMutable(); CGPathMoveToPoint(cur, NULL, 10, 10); CGPathAddCurveToPoint(cur, NULL, 20, 40, 40, -10, 50, 20);
+    CGPathRef s = CGPathCreateCopyByStrokingPath(cur, NULL, 4, 1, 0, 10); pathel("so.cur.box", s, 1); CGPathRelease(s); CGPathRelease(cur);
+    for (int i = 0; i < 9; i++) CGPathRelease(P[i]);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    for (int v = 0; v < 3; v++) {
+        CGContextRef c = mk(48, 40, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        CGContextScaleCTM(c, v ? 1.5 : 1, 1);
+        CGContextMoveToPoint(c, 4, 4); CGContextAddLineToPoint(c, 25, 9); CGContextAddLineToPoint(c, 8, 30);
+        if (v == 2) CGContextClosePath(c);
+        CGContextSetLineWidth(c, 5); CGContextSetLineJoin(c, v);
+        CGContextReplacePathWithStrokedPath(c);
+        CGContextSetRGBFillColor(c, 0.2, 0.4, 0.9, 1); CGContextFillPath(c);
+        sprintf(t, "so.ctx%d", v); dump(t, c); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(cs);
+}
