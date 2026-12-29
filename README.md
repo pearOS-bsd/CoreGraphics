@@ -2,16 +2,16 @@
 
 CoreGraphics: contexts, paths, images, colour spaces, PDF.
 
-**Status (2026-12-29): 319 of the 727 public CoreGraphics functions exist here (43.9 %).**  190 of the 727 are not
+**Status (2026-12-29): 458 of the 727 public CoreGraphics functions exist here (63.0 %).**  190 of the 727 are not
 CoreGraphics code on a Mac: they are re-exports of SkyLight (displays, events, event taps, window lists, window
-levels; list in `docs/reexports.tsv`).  Of CoreGraphics' own 537 functions, 277 exist here (51.6 %).  "Exists" does
-not mean "complete": see "What is done and what is not".  It is one piece of a cache of our own for pearOS (see
-`docs/development/CACHE-LIBRARIES.md` in https://github.com/pearOS-bsd/docs).  Nothing on pearOS uses it yet.
+levels; list in `docs/reexports.tsv`).  "Exists" does not mean "complete": see "What is done and what is not".  It is
+one piece of a cache of our own for pearOS (see `docs/development/CACHE-LIBRARIES.md` in
+https://github.com/pearOS-bsd/docs).  Nothing on pearOS uses it yet.
 
 ## What is done and what is not
 
 The differential test (`sh tools/diff-run.sh` on a Mac, workflow `cg-diff.yml`) runs the same program against Apple's
-library and ours and compares the output line by line: 25,343 of 26,658 lines equal on macOS 26.7.2 x86_64.
+library and ours and compares the output line by line: 31,857 of 34,262 lines equal on macOS 26.7.2 x86_64.
 
 * **Equal to Apple in the test:** geometry, affine transforms (except Decompose / MakeWithComponents, missing),
   rectangle fills, source-over blending, dictionary representations, window levels, constant colours, colour space
@@ -23,12 +23,17 @@ library and ours and compares the output line by line: 25,343 of 26,658 lines eq
 * **Round 7 (2026-12-29):** shadows (`SetShadow`, `SetShadowWithColor`), axial and radial `CGShading`, stroked outlines
   (`CGPathCreateCopyByStrokingPath`, `ReplacePathWithStrokedPath`, straight lines equal element for element), colour
   matching between the named spaces (matrix and curve, no ICC data), fill and stroke colours matched to the destination.
-* **Known gaps:** no ICC profiles (CMYK is the plain ink model, Lab differs slightly), no text, no fonts, no PDF, no
-  patterns, no indexed or ICC colour spaces, bitmap contexts only with 8 bits per component.  Outlines of curves match
-  in shape, not element by element; dashes are not applied to outlines; gradient colours and images in other colour
-  spaces are not matched yet.
-* **Stubs:** the font smoothing and subpixel switches do nothing (there is no text), flatness is stored and not used,
-  `CGColorSpaceGetBaseColorSpace` / `GetColorTableCount` answer NULL / 0, `SupportsOutput` answers true.
+* **PDF:** documents, pages, the object API, the content scanner, `CGContextDrawPDFPage` (about 95 % of the lines equal;
+  text is not drawn, no encryption, no CCITT/JBIG2 images) and `CGPDFContext` (Apple's library draws our files).
+* **Patterns:** coloured and stencil, phase, alpha as a group.  Scaled and rotated tilings differ: Apple resamples one
+  rendered cell, here the callback draws every cell.
+* **Colour spaces:** matrix and curve ICC profiles (read and written), calibrated, Lab, indexed, extended and linear
+  copies, property lists (433 of 452 lines equal).  LUT profiles keep their bytes but convert as the generic space of
+  their kind, so CMYK colours differ.
+* **Known gaps:** no text, no fonts, bitmap contexts only with 8 bits per component.  Outlines of curves match in shape,
+  not element by element; dashes are not applied to outlines; gradient colours and images in other colour spaces are not
+  matched yet.
+* **Stubs:** the font smoothing and subpixel switches do nothing (there is no text), flatness is stored and not used.
 * **CGEvent / CGEventSource (SkyLight's job on a Mac):** a partial data model.  Apple fills many private fields of a
   fresh event; ours does not (section `events`: about a quarter of the lines equal).  No posting, no taps.
 
@@ -61,7 +66,9 @@ Exports under Apple's real names (`CGRectUnion`, `CGContextFillRect`, ...), Appl
 |---|---|---|
 | `CGGeometry.c` | CGPoint, CGSize, CGRect (all the `CGRect*` functions, the null/infinite rects) | 24 + 5 data symbols |
 | `CGAffineTransform.c` | the 16 functions of CGAffineTransform.h except the macOS 13 decomposition pair | 14 |
-| `CGColorSpace.c`, `CGColor.c` | DeviceRGB/Gray/CMYK, 9 named spaces (components, model, name; **no ICC data, no conversion between spaces**), CGColor create/copy/compare/components | 23 (10 + 13) |
+| `CGColorSpace.c`, `CGColor.c`, `CGColorConvert.c`, `CGColorProfile.c` | device and named spaces, matching between them, ICC / calibrated / Lab / indexed spaces, CGColor | - |
+| `CGPDFFilter.c`, `CGPDFParse.c`, `CGPDFDocument.c`, `CGPDFScanner.c`, `CGPDFDraw.c`, `CGPDFContext.c` | reading, drawing and writing PDF | - |
+| `CGPattern.c` | patterns and pattern colour spaces | - |
 | `CGPath.c` | CGPath and CGMutablePath: move/line/quad/curve/close, rect, ellipse, rounded rect, arc, lines, add path, bounding boxes, apply | 26 (of 46) |
 | `CGBitmapContext.c` | 8 bits per component bitmap contexts (RGB premultiplied/skip, first/last, 32 little/big; gray), `FillRect`, `ClearRect`, `ClipToRect` (rectangular clips), CTM calls, gstate stack, alpha, copy blend, current path (`BeginPath`, `MoveToPoint`, `AddLineToPoint`, curves, `AddRect`, `AddEllipseInRect`, `AddArc`, `AddPath`, `ClosePath`) and `FillPath`/`EOFillPath`/`FillEllipseInRect` with an exact-area rasteriser, and stroking (`StrokePath`, `StrokeRect`, `StrokeEllipseInRect`, line width, cap, join, miter limit, stroke colours) | 47 (7 of 13 bitmap, 40 of 127 CGContext functions) |
 
