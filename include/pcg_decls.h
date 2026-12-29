@@ -259,6 +259,7 @@ PCG_EXPORT void PCG(CGDataProviderRelease)(pcg_provider_ref p);
 PCG_EXPORT unsigned long PCG(CGDataProviderGetTypeID)(void);
 PCG_EXPORT pcg_provider_ref PCG(CGDataProviderCreateWithCFData)(pcg_cf d0);
 PCG_EXPORT pcg_cf PCG(CGDataProviderCopyData)(pcg_provider_ref p);
+PCG_EXPORT pcg_cf PCG(CGDataProviderCopyData)(pcg_provider_ref p);
 PCG_EXPORT pcg_image_ref PCG(CGImageCreate)(size_t w, size_t h, size_t bpc, size_t bpp, size_t bpr, pcg_colorspace_ref cs, pcg_bitmap_info info, pcg_provider_ref prov, const pcg_float *decode, bool interp, int intent);
 PCG_EXPORT pcg_image_ref PCG(CGImageRetain)(pcg_image_ref i);
 PCG_EXPORT void PCG(CGImageRelease)(pcg_image_ref i);

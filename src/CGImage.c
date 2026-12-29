@@ -39,6 +39,8 @@ PCG_EXPORT pcg_cf PCG(CGDataProviderCopyData)(pcg_provider_ref p) {
     const uint8_t *d = pcg_provider_bytes(p);
     return CFDataCreate(NULL, d, (CFIndex)p->size);
 }
+#else
+PCG_EXPORT pcg_cf PCG(CGDataProviderCopyData)(pcg_provider_ref p) { PCG_CALL(); (void)p; return NULL; }
 #endif
 /* all the bytes: a callback provider is read once, on first use */
 static void provider_read(struct pcg_provider *p) {
