@@ -73,5 +73,6 @@ typedef struct pdfobj pdfobj; /* CGPDFObject */
 typedef void (*pcg_pdf_opfn)(struct CGPDFScanner *scanner, void *info);
 typedef struct pcg_pattern *pcg_pattern_ref;
 typedef struct { unsigned version; void (*drawPattern)(void *info, struct pcg_context *c); void (*releaseInfo)(void *info); } pcg_pattern_callbacks;
+typedef struct pcg_font *pcg_font_ref;
 #include "pcg_decls.h"
 #endif

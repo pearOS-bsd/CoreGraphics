@@ -25,6 +25,8 @@ struct gstate {
     pcg_pattern_ref fpat, spat; pcg_float fpc[4], spc[4]; bool fpgray, spgray; /* the fill and stroke patterns, and the colour of a stencil */
     pcg_size phase;
     pcg_colorspace_ref fcs, scs; /* set while the fill or stroke space is a pattern space */
+    struct pcg_font *font; pcg_float fsize, cspace; int tmode; /* text state saved with the rest; the text matrix is not */
+    bool nosmooth, smooth_denied, noquant, quant_denied; /* SetShouldSmoothFonts, SetAllowsFontSmoothing, ...Quantize... */
     bool stencil; /* inside the cell of a stencil pattern: colour calls are ignored */
     struct gstate *next;
 };
@@ -43,10 +45,14 @@ struct pcg_context {
     void (*data_release)(void *info, void *data); void *data_info;
     struct pdfw *pdf;          /* a PDF context records the drawing instead of painting it */
     int tiling;                /* pattern cells being drawn */
-    pcg_affine tm; bool tmset; int tmode; pcg_float cspace, fsize; /* text state: matrix (identity until set), drawing mode */
+    pcg_affine tm; bool tmset; /* the text matrix, identity until set */
 };
 
 void pcg_ctx_class(void);
+/* what text drawing (CGText.c) takes from the context (CGBitmapContext.c) */
+void pcg_ctx_fill(struct pcg_context *c, pcg_path_ref path);
+void pcg_ctx_stroke(struct pcg_context *c, pcg_path_ref path);
+void pcg_ctx_clip(struct pcg_context *c, pcg_path_ref path);
 /* the patterns a graphics state holds (CGBitmapContext.c) */
 void pcg_pattern_release_state(struct gstate *g);
 void pcg_pattern_tile(struct pcg_context *c, const struct pcg_pattern *p, const pcg_float *comp, bool gray);

@@ -65,7 +65,7 @@ PCG_EXPORT void PCG(CGContextSaveGState)(pcg_context_ref c) {
     PCG_CALL();
     struct gstate *g = malloc(sizeof *g); *g = *c->gs; g->next = c->gs; c->gs = g;
     if (g->mask) g->mask->ref++;
-    pcg_obj_retain(g->fpat); pcg_obj_retain(g->spat); pcg_obj_retain(g->fcs); pcg_obj_retain(g->scs);
+    pcg_obj_retain(g->fpat); pcg_obj_retain(g->spat); pcg_obj_retain(g->fcs); pcg_obj_retain(g->scs); pcg_obj_retain(g->font);
     if (c->pdf) pdfw_save(c);
 }
 PCG_EXPORT void PCG(CGContextRestoreGState)(pcg_context_ref c) {
@@ -104,7 +104,7 @@ static void ctx_fin(void *o) {
 static void ctx_init(void) { pcg_obj_class(PCG_CLS_CONTEXT, "CGContext", ctx_fin, NULL); }
 void pcg_ctx_class(void) { ctx_init(); }
 static pcg_float clamp01(pcg_float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-void pcg_pattern_release_state(struct gstate *g) { pcg_obj_release(g->fpat); pcg_obj_release(g->spat); pcg_obj_release(g->fcs); pcg_obj_release(g->scs); g->fpat = g->spat = NULL; g->fcs = g->scs = NULL; }
+void pcg_pattern_release_state(struct gstate *g) { pcg_obj_release(g->fpat); pcg_obj_release(g->spat); pcg_obj_release(g->fcs); pcg_obj_release(g->scs); pcg_obj_release(g->font); g->font = NULL; g->fpat = g->spat = NULL; g->fcs = g->scs = NULL; }
 static void unpattern(struct gstate *g, bool stroke) {
     pcg_pattern_ref *p = stroke ? &g->spat : &g->fpat;
     pcg_obj_release(*p); *p = NULL;
@@ -1319,9 +1319,9 @@ PCG_EXPORT void PCG(CGContextSetTextPosition)(pcg_context_ref c, pcg_float x, pc
     PCG_CALL(); if (!c->tmset) { c->tm = (pcg_affine){1, 0, 0, 1, 0, 0}; c->tmset = true; } c->tm.tx = x; c->tm.ty = y;
 }
 PCG_EXPORT pcg_point PCG(CGContextGetTextPosition)(pcg_context_ref c) { PCG_CALL(); return c->tmset ? (pcg_point){c->tm.tx, c->tm.ty} : (pcg_point){0, 0}; }
-PCG_EXPORT void PCG(CGContextSetTextDrawingMode)(pcg_context_ref c, int mode) { PCG_CALL(); c->tmode = mode; }
-PCG_EXPORT void PCG(CGContextSetCharacterSpacing)(pcg_context_ref c, pcg_float s) { PCG_CALL(); c->cspace = s; }
-PCG_EXPORT void PCG(CGContextSetFontSize)(pcg_context_ref c, pcg_float s) { PCG_CALL(); c->fsize = s; }
+PCG_EXPORT void PCG(CGContextSetTextDrawingMode)(pcg_context_ref c, int mode) { PCG_CALL(); c->gs->tmode = mode; }
+PCG_EXPORT void PCG(CGContextSetCharacterSpacing)(pcg_context_ref c, pcg_float s) { PCG_CALL(); c->gs->cspace = s; }
+PCG_EXPORT void PCG(CGContextSetFontSize)(pcg_context_ref c, pcg_float s) { PCG_CALL(); c->gs->fsize = s; }
 
 PCG_EXPORT void PCG(CGContextSetShadowWithColor)(pcg_context_ref c, pcg_size offset, pcg_float blur, pcg_color_ref color) {
     PCG_CALL();
@@ -1347,12 +1347,12 @@ PCG_EXPORT void PCG(CGContextSetShadow)(pcg_context_ref c, pcg_size offset, pcg_
  * which this library does not draw yet ---- */
 PCG_EXPORT void PCG(CGContextSetShouldAntialias)(pcg_context_ref c, bool on) { PCG_CALL(); c->gs->noaa = !on; }
 PCG_EXPORT void PCG(CGContextSetAllowsAntialiasing)(pcg_context_ref c, bool on) { PCG_CALL(); c->gs->noaa_allowed = !on; }
-PCG_EXPORT void PCG(CGContextSetShouldSmoothFonts)(pcg_context_ref c, bool on) { PCG_CALL(); (void)c; (void)on; }
-PCG_EXPORT void PCG(CGContextSetAllowsFontSmoothing)(pcg_context_ref c, bool on) { PCG_CALL(); (void)c; (void)on; }
+PCG_EXPORT void PCG(CGContextSetShouldSmoothFonts)(pcg_context_ref c, bool on) { PCG_CALL(); c->gs->nosmooth = !on; }
+PCG_EXPORT void PCG(CGContextSetAllowsFontSmoothing)(pcg_context_ref c, bool on) { PCG_CALL(); c->gs->smooth_denied = !on; }
 PCG_EXPORT void PCG(CGContextSetShouldSubpixelPositionFonts)(pcg_context_ref c, bool on) { PCG_CALL(); (void)c; (void)on; }
 PCG_EXPORT void PCG(CGContextSetAllowsFontSubpixelPositioning)(pcg_context_ref c, bool on) { PCG_CALL(); (void)c; (void)on; }
-PCG_EXPORT void PCG(CGContextSetShouldSubpixelQuantizeFonts)(pcg_context_ref c, bool on) { PCG_CALL(); (void)c; (void)on; }
-PCG_EXPORT void PCG(CGContextSetAllowsFontSubpixelQuantization)(pcg_context_ref c, bool on) { PCG_CALL(); (void)c; (void)on; }
+PCG_EXPORT void PCG(CGContextSetShouldSubpixelQuantizeFonts)(pcg_context_ref c, bool on) { PCG_CALL(); c->gs->noquant = !on; }
+PCG_EXPORT void PCG(CGContextSetAllowsFontSubpixelQuantization)(pcg_context_ref c, bool on) { PCG_CALL(); c->gs->quant_denied = !on; }
 PCG_EXPORT void PCG(CGContextSetFlatness)(pcg_context_ref c, pcg_float f) { PCG_CALL(); c->gs->flatness = f; }
 
 PCG_EXPORT void PCG(CGContextResetClip)(pcg_context_ref c) {
@@ -1478,3 +1478,8 @@ PCG_EXPORT void PCG(CGContextDrawLayerAtPoint)(pcg_context_ref c, pcg_point p, p
     PCG_CALL();
     if (l) PCG(CGContextDrawLayerInRect)(c, (pcg_rect){p, l->size}, l);
 }
+
+/* paint a path given in device space as the current fill, stroke or clip would, leaving the current path alone */
+void pcg_ctx_fill(struct pcg_context *c, pcg_path_ref path) { pcg_path_ref keep = c->path; c->path = path; fill_path(c, false); c->path = keep; }
+void pcg_ctx_stroke(struct pcg_context *c, pcg_path_ref path) { pcg_path_ref keep = c->path; c->path = path; stroke_current(c); c->path = keep; }
+void pcg_ctx_clip(struct pcg_context *c, pcg_path_ref path) { pcg_path_ref keep = c->path; c->path = path; clip_current(c, false); c->path = keep; }
