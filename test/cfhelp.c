@@ -53,6 +53,23 @@ long th_count(const void *a) { return a ? (long)CFArrayGetCount((CFArrayRef)a) :
 const void *th_array(const void **v, long n) { return CFArrayCreate(NULL, v, n, &kCFTypeArrayCallBacks); }
 const void *th_fileurl(const char *path) { return CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)path, (CFIndex)strlen(path), false); }
 const void *th_mutabledata(void) { return CFDataCreateMutable(NULL, 0); }
+const void *th_read(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    CFMutableDataRef d = CFDataCreateMutable(NULL, 0);
+    UInt8 buf[65536]; size_t n;
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0) CFDataAppendBytes(d, buf, (CFIndex)n);
+    fclose(f);
+    return d;
+}
+const void *th_bytes(const void *p, long n) { return CFDataCreate(NULL, p, n); }
+const void *th_string(const char *s) { return CFStringCreateWithCString(NULL, s, kCFStringEncodingUTF8); }
+const char *th_kind(const void *p) {
+    if (!p) return "null";
+    CFTypeID t = CFGetTypeID(p);
+    return t == CFStringGetTypeID() ? "string" : t == CFDataGetTypeID() ? "data" : t == CFDictionaryGetTypeID() ? "dict" : t == CFNumberGetTypeID() ? "number" : "other";
+}
+void th_drop(const void *o) { if (o) CFRelease(o); }
 #else
 const void *th_dict(const char *s) { (void)s; return NULL; }
 const char *th_dictdesc(const void *d, char *o, size_t n) { (void)d; (void)o; (void)n; return "n/a"; }
@@ -72,4 +89,9 @@ int th_equal(const void *a, const void *b) { (void)a; (void)b; return 0; }
 long th_datalen(const void *d) { (void)d; return -2; }
 const unsigned char *th_databytes(const void *d) { (void)d; return 0; }
 const void *th_cfdata(const unsigned char *b, long n) { (void)b; (void)n; return 0; }
+const void *th_read(const char *path) { (void)path; return NULL; }
+const void *th_bytes(const void *p, long n) { (void)p; (void)n; return NULL; }
+const void *th_string(const char *s) { (void)s; return NULL; }
+const char *th_kind(const void *p) { (void)p; return "null"; }
+void th_drop(const void *o) { (void)o; }
 #endif

@@ -110,11 +110,11 @@ static void unpattern(struct gstate *g, bool stroke) {
     pcg_obj_release(*p); *p = NULL;
 }
 PCG_EXPORT void PCG(CGContextSetRGBFillColor)(pcg_context_ref c, pcg_float r, pcg_float g, pcg_float b, pcg_float a) {
-    PCG_CALL(); if (c->gs->stencil) return; unpattern(c->gs, false);
+    PCG_CALL(); if (c->gs->stencil) return; unpattern(c->gs, false); pcg_obj_release(c->gs->fcs); c->gs->fcs = NULL;
     pcg_float *f = c->gs->fill; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a); c->gs->isgray = false; c->gs->fsp = 2;
 }
 PCG_EXPORT void PCG(CGContextSetGrayFillColor)(pcg_context_ref c, pcg_float g, pcg_float a) {
-    PCG_CALL(); if (c->gs->stencil) return; unpattern(c->gs, false);
+    PCG_CALL(); if (c->gs->stencil) return; unpattern(c->gs, false); pcg_obj_release(c->gs->fcs); c->gs->fcs = NULL;
     pcg_float *f = c->gs->fill; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->isgray = true; c->gs->gray = clamp01(g); c->gs->fsp = 1;
 }
 PCG_EXPORT void PCG(CGContextClipToRect)(pcg_context_ref c, pcg_rect r) {
@@ -790,11 +790,11 @@ PCG_EXPORT void PCG(CGContextSetLineCap)(pcg_context_ref c, int cap) { PCG_CALL(
 PCG_EXPORT void PCG(CGContextSetLineJoin)(pcg_context_ref c, int join) { PCG_CALL(); c->gs->join = join; }
 PCG_EXPORT void PCG(CGContextSetMiterLimit)(pcg_context_ref c, pcg_float m) { PCG_CALL(); c->gs->miter = m; }
 PCG_EXPORT void PCG(CGContextSetRGBStrokeColor)(pcg_context_ref c, pcg_float r, pcg_float g, pcg_float b, pcg_float a) {
-    PCG_CALL(); if (c->gs->stencil) return; unpattern(c->gs, true);
+    PCG_CALL(); if (c->gs->stencil) return; unpattern(c->gs, true); pcg_obj_release(c->gs->scs); c->gs->scs = NULL;
     pcg_float *f = c->gs->stroke; f[0] = clamp01(r); f[1] = clamp01(g); f[2] = clamp01(b); f[3] = clamp01(a); c->gs->sisgray = false; c->gs->ssp = 2;
 }
 PCG_EXPORT void PCG(CGContextSetGrayStrokeColor)(pcg_context_ref c, pcg_float g, pcg_float a) {
-    PCG_CALL(); if (c->gs->stencil) return; unpattern(c->gs, true);
+    PCG_CALL(); if (c->gs->stencil) return; unpattern(c->gs, true); pcg_obj_release(c->gs->scs); c->gs->scs = NULL;
     pcg_float *f = c->gs->stroke; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->sisgray = true; c->gs->sgray = clamp01(g); c->gs->ssp = 1;
 }
 PCG_EXPORT void PCG(CGContextStrokeRect)(pcg_context_ref c, pcg_rect r) {
@@ -1268,7 +1268,7 @@ PCG_EXPORT void PCG(CGContextSetFillColorSpace)(pcg_context_ref c, pcg_colorspac
     PCG_CALL(); if (!cs || cs->model == PCG_CS_CMYK || c->gs->stencil) return;
     unpattern(c->gs, false);
     pcg_obj_release(c->gs->fcs);
-    c->gs->fcs = cs->model == PCG_CS_PATTERN ? pcg_obj_retain(cs) : NULL;
+    c->gs->fcs = cs->model == PCG_CS_PATTERN || cs->model == PCG_CS_INDEXED || cs->model == PCG_CS_LAB || cs->model == PCG_CS_XYZ || cs->prof ? pcg_obj_retain(cs) : NULL;
     pcg_float *f = c->gs->fill; f[0] = f[1] = f[2] = 0; f[3] = 1;
     c->gs->isgray = cs->model == PCG_CS_GRAY; c->gs->gray = 0; c->gs->fsp = cs->model == PCG_CS_GRAY ? 1 : 2;
 }
@@ -1276,18 +1276,34 @@ PCG_EXPORT void PCG(CGContextSetStrokeColorSpace)(pcg_context_ref c, pcg_colorsp
     PCG_CALL(); if (!cs || cs->model == PCG_CS_CMYK || c->gs->stencil) return;
     unpattern(c->gs, true);
     pcg_obj_release(c->gs->scs);
-    c->gs->scs = cs->model == PCG_CS_PATTERN ? pcg_obj_retain(cs) : NULL;
+    c->gs->scs = cs->model == PCG_CS_PATTERN || cs->model == PCG_CS_INDEXED || cs->model == PCG_CS_LAB || cs->model == PCG_CS_XYZ || cs->prof ? pcg_obj_retain(cs) : NULL;
     pcg_float *f = c->gs->stroke; f[0] = f[1] = f[2] = 0; f[3] = 1;
     c->gs->sisgray = cs->model == PCG_CS_GRAY; c->gs->sgray = 0; c->gs->ssp = cs->model == PCG_CS_GRAY ? 1 : 2;
 }
 /* components in the current colour space, alpha last; a fresh context fills and strokes in DeviceGray */
 PCG_EXPORT void PCG(CGContextSetFillColor)(pcg_context_ref c, const pcg_float *comps) {
     PCG_CALL();
+    if (c->gs->fcs && c->gs->fcs->model != PCG_CS_PATTERN) {
+        pcg_color_ref k = PCG(CGColorCreate)(c->gs->fcs, comps);
+        pcg_colorspace_ref keep = pcg_obj_retain(c->gs->fcs);
+        PCG(CGContextSetFillColorWithColor)(c, k);
+        pcg_obj_release(c->gs->fcs); c->gs->fcs = keep;
+        PCG(CGColorRelease)(k);
+        return;
+    }
     if (c->gs->fsp == 2) PCG(CGContextSetRGBFillColor)(c, comps[0], comps[1], comps[2], comps[3]);
     else PCG(CGContextSetGrayFillColor)(c, comps[0], comps[1]);
 }
 PCG_EXPORT void PCG(CGContextSetStrokeColor)(pcg_context_ref c, const pcg_float *comps) {
     PCG_CALL();
+    if (c->gs->scs && c->gs->scs->model != PCG_CS_PATTERN) {
+        pcg_color_ref k = PCG(CGColorCreate)(c->gs->scs, comps);
+        pcg_colorspace_ref keep = pcg_obj_retain(c->gs->scs);
+        PCG(CGContextSetStrokeColorWithColor)(c, k);
+        pcg_obj_release(c->gs->scs); c->gs->scs = keep;
+        PCG(CGColorRelease)(k);
+        return;
+    }
     if (c->gs->ssp == 2) PCG(CGContextSetRGBStrokeColor)(c, comps[0], comps[1], comps[2], comps[3]);
     else PCG(CGContextSetGrayStrokeColor)(c, comps[0], comps[1]);
 }
