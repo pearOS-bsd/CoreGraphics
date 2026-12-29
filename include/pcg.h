@@ -46,6 +46,7 @@ typedef struct pcg_image *pcg_image_ref;
 typedef struct pcg_provider *pcg_provider_ref;
 typedef struct pcg_gradient *pcg_gradient_ref;
 typedef struct pcg_function *pcg_function_ref;
+typedef struct pcg_shading *pcg_shading_ref;
 typedef struct pcg_data_consumer *pcg_data_consumer_ref;
 typedef void (*pcg_function_evaluate)(void *info, const pcg_float *in, pcg_float *out);
 typedef void (*pcg_function_release)(void *info);

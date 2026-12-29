@@ -23,5 +23,5 @@ typedef uint32_t CGEventType; typedef uint32_t CGEventField; typedef uint32_t CG
 typedef uint64_t CGEventTimestamp; typedef uint32_t CGScrollEventUnit; typedef uint16_t UniChar; typedef unsigned long UniCharCount; typedef uint32_t CGEventSuppressionState;
 enum { kCGBlendModeNormal = 0, kCGBlendModeCopy = 17 };
 typedef const void *CFDictionaryRef, *CFStringRef, *CFArrayRef, *CFURLRef; typedef void *CFMutableDataRef;
-typedef pcg_layer_ref CGLayerRef; typedef pcg_direct_callbacks CGDataProviderDirectCallbacks; typedef pcg_sequential_callbacks CGDataProviderSequentialCallbacks;
+typedef pcg_shading_ref CGShadingRef; typedef pcg_layer_ref CGLayerRef; typedef pcg_direct_callbacks CGDataProviderDirectCallbacks; typedef pcg_sequential_callbacks CGDataProviderSequentialCallbacks;
 #endif

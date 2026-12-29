@@ -7,4 +7,6 @@ struct pcg_colorspace { PCG_OBJ_HEAD int model; int ncomp; const char *name; boo
 struct pcg_color { PCG_OBJ_HEAD pcg_colorspace_ref cs; int ncomp; pcg_float comp[6]; /* components, alpha last */ };
 struct pcg_gradient { PCG_OBJ_HEAD pcg_colorspace_ref cs; int ncomp; size_t n; pcg_float *loc; pcg_float *comp; /* n stops of ncomp+1 components */ };
 pcg_colorspace_ref pcg_cs_named(const char *name);
+/* components of src (alpha last) as components of dst (alpha last) */
+void pcg_convert(pcg_colorspace_ref src, const pcg_float *in, pcg_colorspace_ref dst, pcg_float *out);
 #endif

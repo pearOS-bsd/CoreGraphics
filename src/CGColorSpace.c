@@ -75,3 +75,32 @@ PCG_EXPORT pcg_cf PCG(CGColorSpaceGetName)(pcg_colorspace_ref cs) {
 PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateWithName)(pcg_cf name) { PCG_CALL(); (void)name; return NULL; }
 PCG_EXPORT pcg_cf PCG(CGColorSpaceGetName)(pcg_colorspace_ref cs) { PCG_CALL(); (void)cs; return NULL; }
 #endif
+
+/* the exported name constants programs link to */
+#if defined(PCG_USE_CF) && !defined(PCG_PREFIX)
+PCG_EXPORT const CFStringRef kCGColorSpaceGenericRGB = CFSTR("kCGColorSpaceGenericRGB");
+PCG_EXPORT const CFStringRef kCGColorSpaceSRGB = CFSTR("kCGColorSpaceSRGB");
+PCG_EXPORT const CFStringRef kCGColorSpaceGenericGray = CFSTR("kCGColorSpaceGenericGray");
+PCG_EXPORT const CFStringRef kCGColorSpaceGenericGrayGamma2_2 = CFSTR("kCGColorSpaceGenericGrayGamma2_2");
+PCG_EXPORT const CFStringRef kCGColorSpaceDisplayP3 = CFSTR("kCGColorSpaceDisplayP3");
+PCG_EXPORT const CFStringRef kCGColorSpaceGenericRGBLinear = CFSTR("kCGColorSpaceGenericRGBLinear");
+PCG_EXPORT const CFStringRef kCGColorSpaceLinearSRGB = CFSTR("kCGColorSpaceLinearSRGB");
+PCG_EXPORT const CFStringRef kCGColorSpaceExtendedSRGB = CFSTR("kCGColorSpaceExtendedSRGB");
+PCG_EXPORT const CFStringRef kCGColorSpaceExtendedLinearSRGB = CFSTR("kCGColorSpaceExtendedLinearSRGB");
+PCG_EXPORT const CFStringRef kCGColorSpaceExtendedDisplayP3 = CFSTR("kCGColorSpaceExtendedDisplayP3");
+PCG_EXPORT const CFStringRef kCGColorSpaceExtendedGray = CFSTR("kCGColorSpaceExtendedGray");
+PCG_EXPORT const CFStringRef kCGColorSpaceExtendedLinearGray = CFSTR("kCGColorSpaceExtendedLinearGray");
+PCG_EXPORT const CFStringRef kCGColorSpaceLinearGray = CFSTR("kCGColorSpaceLinearGray");
+PCG_EXPORT const CFStringRef kCGColorSpaceGenericCMYK = CFSTR("kCGColorSpaceGenericCMYK");
+PCG_EXPORT const CFStringRef kCGColorSpaceITUR_2020 = CFSTR("kCGColorSpaceITUR_2020");
+PCG_EXPORT const CFStringRef kCGColorSpaceITUR_2100_PQ = CFSTR("kCGColorSpaceITUR_2100_PQ");
+PCG_EXPORT const CFStringRef kCGColorSpaceITUR_2100_HLG = CFSTR("kCGColorSpaceITUR_2100_HLG");
+PCG_EXPORT const CFStringRef kCGColorSpaceDisplayP3_PQ = CFSTR("kCGColorSpaceDisplayP3_PQ");
+PCG_EXPORT const CFStringRef kCGColorSpaceDisplayP3_HLG = CFSTR("kCGColorSpaceDisplayP3_HLG");
+PCG_EXPORT const CFStringRef kCGColorSpaceAdobeRGB1998 = CFSTR("kCGColorSpaceAdobeRGB1998");
+PCG_EXPORT const CFStringRef kCGColorSpaceGenericLab = CFSTR("kCGColorSpaceGenericLab");
+PCG_EXPORT const CFStringRef kCGColorSpaceACESCGLinear = CFSTR("kCGColorSpaceACESCGLinear");
+PCG_EXPORT const CFStringRef kCGColorSpaceGenericXYZ = CFSTR("kCGColorSpaceGenericXYZ");
+PCG_EXPORT const CFStringRef kCGColorSpaceDCIP3 = CFSTR("kCGColorSpaceDCIP3");
+PCG_EXPORT const CFStringRef kCGColorSpaceROMMRGB = CFSTR("kCGColorSpaceROMMRGB");
+#endif

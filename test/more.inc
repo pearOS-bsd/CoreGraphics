@@ -272,3 +272,172 @@ static void applyblock(void) {
     CGPathRelease(p);
 #endif
 }
+
+/* shadows: offset, blur radius, colours, alphas, clip, layers, images, gradients */
+static void shadows(void) {
+    const unsigned info = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+    static const double blur[] = {0, 0.49, 0.5, 1, 1.49, 2, 2.2, 3, 4, 6, 10, 16};
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB(), gcs = CGColorSpaceCreateDeviceGray();
+    char t[48];
+    for (int i = 0; i < 12; i++) {
+        CGContextRef c = mk(64, 40, 0, info);
+        CGContextSetShadow(c, CGSizeMake(28, -3), blur[i]);
+        CGContextSetRGBFillColor(c, 0.2, 0.6, 0.9, 1); CGContextFillRect(c, CGRectMake(6, 12, 13, 14));
+        CGContextFillRect(c, CGRectMake(22, 30, 1, 1));
+        sprintf(t, "sh.blur%d", i); dump(t, c); CGContextRelease(c);
+    }
+    for (int v = 0; v < 18; v++) {
+        CGContextRef c = mk(48, 32, 0, info);
+        CGFloat comps[4] = {0.8, 0.3, 0.1, 0.7};
+        CGColorRef col = CGColorCreate(cs, comps);
+        CGContextSetRGBFillColor(c, 0.9, 0.9, 0.9, 1);
+        if (v & 1) CGContextFillRect(c, CGRectMake(0, 0, 48, 32));
+        if (v == 6) CGContextClipToRect(c, CGRectMake(14, 4, 20, 20));
+        if (v == 7) CGContextScaleCTM(c, 2, 2);
+        CGContextSetShadowWithColor(c, v == 7 ? CGSizeMake(8, 5) : CGSizeMake(7, 5), 3, v == 8 ? NULL : col);
+        if (v == 9) CGContextSetAlpha(c, 0.6);
+        CGContextSetRGBFillColor(c, 0.1, 0.7, 0.2, v == 10 ? 0.4 : 1);
+        CGContextSetRGBStrokeColor(c, 0.1, 0.2, 0.9, v == 14 ? 0.5 : 1); CGContextSetLineWidth(c, 3);
+        if (v < 4 || (v > 5 && v < 11)) CGContextFillRect(c, CGRectMake(5.3, 6, 9.4, 8));
+        if (v == 4 || v == 5) CGContextFillEllipseInRect(c, CGRectMake(5, 5, 16, 14));
+        if (v == 11) { CGContextBeginTransparencyLayer(c, NULL); CGContextFillRect(c, CGRectMake(5, 6, 9, 8)); CGContextFillRect(c, CGRectMake(10, 10, 9, 8)); CGContextEndTransparencyLayer(c); }
+        if (v == 12 || v == 13) { CGContextMoveToPoint(c, 5, 5); CGContextAddLineToPoint(c, 25, 9); CGContextAddLineToPoint(c, 9, 20); if (v == 13) CGContextStrokePath(c); else { CGContextClosePath(c); CGContextDrawPath(c, 3); } }
+        if (v == 14) CGContextStrokeRect(c, CGRectMake(5, 6, 12, 10));
+        if (v == 15) CGContextClearRect(c, CGRectMake(5, 6, 12, 10));
+        if (v == 16) {
+            static unsigned char px[16] = {255, 0, 0, 255, 100, 0, 0, 100, 0, 0, 0, 0, 0, 0, 255, 255};
+            CGDataProviderRef pr = CGDataProviderCreateWithData(NULL, px, 16, NULL);
+            CGImageRef im = CGImageCreate(4, 1, 8, 32, 16, cs, kCGImageAlphaPremultipliedLast, pr, NULL, 0, 0);
+            CGContextSetInterpolationQuality(c, 1); CGContextDrawImage(c, CGRectMake(4, 5, 16, 9), im);
+            CGImageRelease(im); CGDataProviderRelease(pr);
+        }
+        if (v == 17) {
+            CGFloat gc[8] = {1, 0, 0, 1, 0, 0, 1, 0.3};
+            CGGradientRef g = CGGradientCreateWithColorComponents(cs, gc, NULL, 2);
+            CGContextClipToRect(c, CGRectMake(4, 4, 16, 12));
+            CGContextDrawLinearGradient(c, g, CGPointMake(4, 4), CGPointMake(20, 4), 0);
+            CGGradientRelease(g);
+        }
+        sprintf(t, "sh.v%d", v); dump(t, c);
+        CGColorRelease(col); CGContextRelease(c);
+    }
+    { /* gray destination */
+        CGContextRef c = CGBitmapContextCreate(NULL, 32, 24, 8, 32, gcs, 0);
+        CGContextSetGrayFillColor(c, 1, 1); CGContextFillRect(c, CGRectMake(0, 0, 32, 24));
+        CGContextSetShadow(c, CGSizeMake(6, -4), 4);
+        CGContextSetGrayFillColor(c, 0.5, 1); CGContextFillRect(c, CGRectMake(5, 8, 12, 10));
+        dump("sh.gray", c); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(cs); CGColorSpaceRelease(gcs);
+}
+
+static void fn_eval4(void *info, const CGFloat *in, CGFloat *out) { (void)info; out[0] = in[0] / 4; out[1] = 2 - in[0] / 3; out[2] = 0.5; out[3] = in[0] / 8 + 0.25; }
+static void shadings(void) {
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGFloat dom[2] = {2, 6}, rng[8] = {0, 1, 0.2, 0.9, 0, 1, 0, 1};
+    CGFunctionCallbacks cb = {0, fn_eval4, NULL};
+    for (int v = 0; v < 5; v++) {
+        CGFunctionRef f = CGFunctionCreate(NULL, 1, dom, 4, v == 1 ? NULL : rng, &cb);
+        CGShadingRef sh = v < 3 ? CGShadingCreateAxial(rgb, CGPointMake(4, 3), CGPointMake(30, 21), f, v == 2, v == 2)
+                                : CGShadingCreateRadial(rgb, CGPointMake(14, 15), 2, CGPointMake(20, 17), 13, f, v == 4, v == 4);
+        CGContextRef c = mk(36, 32, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        if (v == 2) { CGContextClipToRect(c, CGRectMake(3, 3, 28, 22)); CGContextScaleCTM(c, 0.8, 1.2); CGContextSetAlpha(c, 0.7); }
+        char t[48]; sprintf(t, "shd.v%d.ok", v); pb(t, sh != NULL);
+        CGContextDrawShading(c, sh); sprintf(t, "shd.v%d", v); dump(t, c);
+        CGContextRelease(c); CGShadingRelease(sh); CGFunctionRelease(f);
+    }
+    CGColorSpaceRelease(rgb);
+}
+
+/* stroked outlines as paths */
+static void pathel(const char *tag, CGPathRef p, int curves) {
+    printf("%s %d", tag, p != NULL);
+    if (p) { CGRect r = CGPathGetPathBoundingBox(p); if (curves) printf(" %.0f %.0f %.0f %.0f", r.origin.x, r.origin.y, r.size.width, r.size.height); }
+    printf("\n");
+}
+static int so_i; static const char *so_tag;
+static void so_apply(void *info, const CGPathElement *e) {
+    (void)info; static const int n[] = {1, 1, 2, 3, 0};
+    printf("%s.el%d %d", so_tag, so_i++, (int)e->type);
+    for (int i = 0; i < n[e->type]; i++) printf(" %a %a", (double)(float)e->points[i].x, (double)(float)e->points[i].y);
+    printf("\n");
+}
+static void strokepaths(void) {
+    CGMutablePathRef P[9];
+    for (int i = 0; i < 9; i++) P[i] = CGPathCreateMutable();
+    CGPathMoveToPoint(P[0], NULL, 10, 10); CGPathAddLineToPoint(P[0], NULL, 30, 10);
+    CGPathMoveToPoint(P[1], NULL, 10, 10); CGPathAddLineToPoint(P[1], NULL, 30, 10); CGPathAddLineToPoint(P[1], NULL, 30, 30); CGPathAddLineToPoint(P[1], NULL, 5, 22);
+    CGPathAddRect(P[2], NULL, CGRectMake(10, 10, 20, 20));
+    CGPathMoveToPoint(P[3], NULL, 10, 10); CGPathAddLineToPoint(P[3], NULL, 40, 15); CGPathAddLineToPoint(P[3], NULL, 20, 35); CGPathCloseSubpath(P[3]);
+    CGPathMoveToPoint(P[4], NULL, 0, 0); CGPathAddQuadCurveToPoint(P[4], NULL, 10, 20, 20, 0);
+    CGPathMoveToPoint(P[5], NULL, 5, 5); CGPathAddLineToPoint(P[5], NULL, 5, 5);
+    CGPathMoveToPoint(P[6], NULL, 0, 0); CGPathAddLineToPoint(P[6], NULL, 10, 0); CGPathAddLineToPoint(P[6], NULL, 30, 0); CGPathMoveToPoint(P[6], NULL, 40, 0); CGPathAddLineToPoint(P[6], NULL, 40, 9);
+    CGPathMoveToPoint(P[7], NULL, 0, 0); CGPathAddLineToPoint(P[7], NULL, 100, 0); CGPathAddLineToPoint(P[7], NULL, 0, 10);
+    CGPathMoveToPoint(P[8], NULL, 0, 0); CGPathAddLineToPoint(P[8], NULL, 10, 0); CGPathAddLineToPoint(P[8], NULL, 0, 0);
+    char t[48];
+    for (int i = 0; i < 9; i++) for (int v = 0; v < 3; v++) {
+        CGAffineTransform m = CGAffineTransformMake(2, 0.5, 0, 3, 1, -2);
+        CGPathRef s = CGPathCreateCopyByStrokingPath(P[i], i == 3 && v == 2 ? &m : NULL, 4, v, v, i == 7 && v == 0 ? 100 : 10);
+        sprintf(t, "so.p%d.v%d", i, v); so_tag = t; so_i = 0;
+        if (s) CGPathApply(s, NULL, so_apply);
+        CGPathRelease(s);
+    }
+    CGMutablePathRef cur = CGPathCreateMutable(); CGPathMoveToPoint(cur, NULL, 10, 10); CGPathAddCurveToPoint(cur, NULL, 20, 40, 40, -10, 50, 20);
+    CGPathRef s = CGPathCreateCopyByStrokingPath(cur, NULL, 4, 1, 0, 10); pathel("so.cur.box", s, 1); CGPathRelease(s); CGPathRelease(cur);
+    for (int i = 0; i < 9; i++) CGPathRelease(P[i]);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    for (int v = 0; v < 3; v++) {
+        CGContextRef c = mk(48, 40, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        CGContextScaleCTM(c, v ? 1.5 : 1, 1);
+        CGContextMoveToPoint(c, 4, 4); CGContextAddLineToPoint(c, 25, 9); CGContextAddLineToPoint(c, 8, 30);
+        if (v == 2) CGContextClosePath(c);
+        CGContextSetLineWidth(c, 5); CGContextSetLineJoin(c, v);
+        CGContextReplacePathWithStrokedPath(c);
+        CGContextSetRGBFillColor(c, 0.2, 0.4, 0.9, 1); CGContextFillPath(c);
+        sprintf(t, "so.ctx%d", v); dump(t, c); CGContextRelease(c);
+    }
+    CGColorSpaceRelease(cs);
+}
+
+/* colour matching between the named spaces, to 4 decimals (Apple computes in single precision) */
+static void matching(void) {
+    if (!th_have_cf()) return; /* the spaces are asked for by CFString name */
+    static const char *names[] = {"kCGColorSpaceSRGB", "kCGColorSpaceGenericRGB", "kCGColorSpaceDisplayP3", "kCGColorSpaceGenericRGBLinear", "kCGColorSpaceLinearSRGB",
+        "kCGColorSpaceExtendedSRGB", "kCGColorSpaceExtendedLinearSRGB", "kCGColorSpaceAdobeRGB1998", "kCGColorSpaceGenericGray", "kCGColorSpaceGenericGrayGamma2_2",
+        "kCGColorSpaceExtendedGray", "kCGColorSpaceLinearGray", "kCGColorSpaceGenericXYZ", "kCGColorSpaceGenericLab", "kCGColorSpaceITUR_2020"};
+    static const double col[][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 1}, {0.5, 0.5, 0.5}, {0.2, 0.4, 0.8}, {0.01, 0.02, 0.03}};
+    for (int s = 0; s < 15; s++) {
+        CGColorSpaceRef a = CGColorSpaceCreateWithName((CFStringRef)th_str(names[s]));
+        if (!a) continue;
+        int nc = (int)CGColorSpaceGetNumberOfComponents(a);
+        for (int k = 0; k < 7; k++) {
+            CGFloat v[5] = {0, 0, 0, 0, 0};
+            for (int i = 0; i < nc && i < 3; i++) v[i] = col[k][i];
+            v[nc] = 0.5;
+            CGColorRef c = CGColorCreate(a, v);
+            for (int d = 0; d < 15; d++) {
+                CGColorSpaceRef b = CGColorSpaceCreateWithName((CFStringRef)th_str(names[d]));
+                CGColorRef m = CGColorCreateCopyByMatchingToColorSpace(b, 0, c, NULL);
+                printf("cm.s%dd%dk%d", s, d, k);
+                if (m) { const CGFloat *o = CGColorGetComponents(m); for (size_t i = 0; i < CGColorGetNumberOfComponents(m); i++) printf(" %.3f", o[i] > -0.0005 && o[i] < 0.0005 ? 0.0 : (double)o[i]); }
+                else printf(" null");
+                printf("\n");
+                CGColorRelease(m); CGColorSpaceRelease(b);
+            }
+            CGColorRelease(c);
+        }
+        CGColorSpaceRelease(a);
+    }
+    /* drawing with colours of other spaces */
+    for (int v = 0; v < 6; v++) {
+        CGContextRef c = mk(8, 4, 0, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        CGColorSpaceRef a = CGColorSpaceCreateWithName((CFStringRef)th_str(names[v == 0 ? 0 : v == 1 ? 1 : v == 2 ? 2 : v == 3 ? 8 : v == 4 ? 9 : 4]));
+        CGFloat comps[4] = {0.2, 0.4, 0.8, 1};
+        if (CGColorSpaceGetNumberOfComponents(a) == 1) comps[1] = 1;
+        CGColorRef col = CGColorCreate(a, comps);
+        CGContextSetFillColorWithColor(c, col); CGContextFillRect(c, CGRectMake(0, 0, 4, 4));
+        CGContextSetStrokeColorWithColor(c, col); CGContextSetLineWidth(c, 4); CGContextStrokeRect(c, CGRectMake(6, 1, 2, 2));
+        char t[48]; sprintf(t, "cm.fill%d", v); dump(t, c);
+        CGColorRelease(col); CGColorSpaceRelease(a); CGContextRelease(c);
+    }
+}

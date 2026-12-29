@@ -1,9 +1,8 @@
 /* CGFunction and CGDataConsumer: callback objects.  BSD-2-Clause.  A CGFunction is only ever used through shadings and
  * patterns (no public evaluate call), a CGDataConsumer through PDF contexts and image destinations: here they are the
  * objects with their lifecycle (the release callback runs when the last reference goes). */
-#include "pcg_obj.h"
+#include "pcg_fn.h"
 
-struct pcg_function { PCG_OBJ_HEAD void *info; size_t din, dout; pcg_float *domain, *range; pcg_function_callbacks cb; };
 struct pcg_data_consumer { PCG_OBJ_HEAD void *info; pcg_data_consumer_callbacks cb; };
 
 static void fn_fin(void *o) { struct pcg_function *f = o; if (f->cb.releaseInfo) f->cb.releaseInfo(f->info); free(f->domain); free(f->range); }
