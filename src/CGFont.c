@@ -1,5 +1,7 @@
 /* CGFont: fonts read by HarfBuzz (upstream, MIT): TrueType, CFF, variations.  BSD-2-Clause. */
 #include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #include "pcg_font.h"
 #include "pcg_image.h"

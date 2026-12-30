@@ -1,6 +1,7 @@
 /* Colour spaces made from data: ICC profiles (matrix and curve ones; LUT profiles keep their bytes and behave as the
  * generic space of their kind), calibrated RGB and gray, Lab, indexed, the extended and linear copies, and the ICC data
  * and property lists handed back to programs.  BSD-2-Clause.  Format: ICC.1:2010; behaviour: test/spaces.inc. */
+#include <stdio.h>
 #include "pcg_cs.h"
 
 void pcg_profile_free(struct pcg_profile *p) {
