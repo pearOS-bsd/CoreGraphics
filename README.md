@@ -37,14 +37,9 @@ library and ours and compares the output line by line: 31,857 of 34,262 lines eq
   Generic CMYK profile, read from the system when it is there (within 0.008 of Apple's sRGB answers).  `mAB`/`mBA`
   (version 4) tables are not read.
 * **Colour spaces:** matrix and curve ICC profiles (read and written), calibrated, Lab, indexed, extended and linear
-  copies, property lists (433 of 452 lines equal).  LUT profiles keep their bytes but convert as the generic space of
-  their kind, so CMYK colours differ.
-* **Known gaps:** no text, no fonts, bitmap contexts only with 8 bits per component.  Outlines of curves match in shape,
-  not element by element; dashes are not applied to outlines; gradient colours and images in other colour spaces are not
-  matched yet.
-* **Stubs:** the font smoothing and subpixel switches do nothing (there is no text), flatness is stored and not used.
-* **CGEvent / CGEventSource (SkyLight's job on a Mac):** a partial data model.  Apple fills many private fields of a
-  fresh event; ours does not (section `events`: about a quarter of the lines equal).  No posting, no taps.
+  copies, property lists (433 of 452 lines equal).
+* **Known gaps:** bitmap contexts only with 8 bits per component.  Outlines of curves match in shape, not element by
+  element; dashes are not applied to outlines; gradient colours and images in other colour spaces are not matched yet.
 
 `tools/imports-rank.py` ranks the missing functions by how many programs and frameworks of a Mac import them;
 `tools/reexports.py` regenerates `docs/reexports.tsv`.
