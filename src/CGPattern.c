@@ -44,6 +44,18 @@ void pcg_pattern_tile(struct pcg_context *c, const struct pcg_pattern *p, const 
     m.tx += c->gs->phase.width; m.ty += c->gs->phase.height;
     m = PCG(CGAffineTransformConcat)(m, base);
     if (m.a * m.d - m.b * m.c == 0) return;
+    /* measured: with constant-spacing tiling, or when the step is whole already, macOS repeats one cell on the pixel
+     * grid: the step and the origin are whole pixels and the cell is scaled to the step.  Otherwise (no-distortion
+     * tiling with a fractional step, or a rotated pattern) every cell is drawn where it falls. */
+    if (!c->pdf && m.b == 0 && m.c == 0) {
+        double sx = m.a * p->xstep, sy = m.d * p->ystep;
+        if (p->tiling != 0 || (fabs(sx - floor(sx + 0.5)) < 1e-6 && fabs(sy - floor(sy + 0.5)) < 1e-6)) {
+            m.a = copysign(fmax(floor(fabs(sx) + 0.5), 1), sx) / p->xstep;
+            m.d = copysign(fmax(floor(fabs(sy) + 0.5), 1), sy) / p->ystep;
+            m.tx = floor(m.tx + 0.5);
+            m.ty = (double)c->h - floor((double)c->h - m.ty + 0.5);
+        }
+    }
     pcg_rect clip = PCG(CGRectIntersection)(c->gs->box, (pcg_rect){{0, 0}, {(pcg_float)c->w, (pcg_float)c->h}});
     if (PCG(CGRectIsEmpty)(clip)) return;
     pcg_rect r = PCG(CGRectApplyAffineTransform)(clip, PCG(CGAffineTransformInvert)(m));
