@@ -30,8 +30,12 @@ library and ours and compares the output line by line: 31,857 of 34,262 lines eq
   snaps the heights of its system fonts to the pixel grid at many sizes up to 18, we do not; `CGFontGetStemV` is 0;
   CFF fonts without an OpenType wrapper are not read.  CoreText linked over this library passes its own comparison with
   the same counts as over Apple's.  SwiftUI `ImageRenderer` over it has not been run.
-* **Patterns:** coloured and stencil, phase, alpha as a group.  Scaled and rotated tilings differ: Apple resamples one
-  rendered cell, here the callback draws every cell.
+* **Patterns:** coloured and stencil, phase, alpha as a group, whole-pixel steps with constant-spacing tiling.  Differs:
+  Apple renders one cell and repeats it, here the callback draws every cell, so cells that overflow their bounds and
+  rotated tilings are not equal.
+* **ICC tables:** `mft1`/`mft2` profiles convert through their relative colorimetric tables; CMYK uses the Mac's
+  Generic CMYK profile, read from the system when it is there (within 0.008 of Apple's sRGB answers).  `mAB`/`mBA`
+  (version 4) tables are not read.
 * **Colour spaces:** matrix and curve ICC profiles (read and written), calibrated, Lab, indexed, extended and linear
   copies, property lists (433 of 452 lines equal).  LUT profiles keep their bytes but convert as the generic space of
   their kind, so CMYK colours differ.
@@ -78,7 +82,7 @@ Exports under Apple's real names (`CGRectUnion`, `CGContextFillRect`, ...), Appl
 | `CGPath.c` | CGPath and CGMutablePath: move/line/quad/curve/close, rect, ellipse, rounded rect, arc, lines, add path, bounding boxes, apply | 26 (of 46) |
 | `CGBitmapContext.c` | 8 bits per component bitmap contexts (RGB premultiplied/skip, first/last, 32 little/big; gray), `FillRect`, `ClearRect`, `ClipToRect` (rectangular clips), CTM calls, gstate stack, alpha, copy blend, current path (`BeginPath`, `MoveToPoint`, `AddLineToPoint`, curves, `AddRect`, `AddEllipseInRect`, `AddArc`, `AddPath`, `ClosePath`) and `FillPath`/`EOFillPath`/`FillEllipseInRect` with an exact-area rasteriser, and stroking (`StrokePath`, `StrokeRect`, `StrokeEllipseInRect`, line width, cap, join, miter limit, stroke colours) | 47 (7 of 13 bitmap, 40 of 127 CGContext functions) |
 
-Not in the slice: non-uniform scales in strokes, displays, CMYK and LUT colour conversion, 16-bit and float bitmaps.  `tools/inventory.py` prints the exact list per header on a Mac (artifact `inventory.txt` of the CI run).
+Not in the slice: non-uniform scales in strokes, displays, CMYK colour conversion without the Mac profile, 16-bit and float bitmaps.  `tools/inventory.py` prints the exact list per header on a Mac (artifact `inventory.txt` of the CI run).
 
 ## How it is tested against Apple (`test/slice_test.c`, `tools/cmp.py`)
 One program, 4,700 lines of output (hex floats, pixel bytes, path elements).  `.github/workflows/cg-diff.yml` on a macOS runner:
