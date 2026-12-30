@@ -3,7 +3,7 @@ name: coregraphics-diff
 # and against Apple's process with ours interposed over it; the outputs are compared.
 on:
   push:
-    paths: ['src/**', 'include/**', 'test/**', 'tools/**', 'Makefile', '.github/workflows/cg-diff.yml']
+    paths: ['src/**', 'upstream/**', 'include/**', 'test/**', 'tools/**', 'Makefile', '.github/workflows/cg-diff.yml']
   pull_request:
   workflow_dispatch:
 jobs:

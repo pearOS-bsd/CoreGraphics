@@ -2,7 +2,7 @@
 
 CoreGraphics: contexts, paths, images, colour spaces, PDF.
 
-**Status (2026-12-29): 458 of the 727 public CoreGraphics functions exist here (63.0 %).**  190 of the 727 are not
+**Status (2026-12-30): 494 of the 727 public CoreGraphics functions exist here (68.0 %).**  190 of the 727 are not
 CoreGraphics code on a Mac: they are re-exports of SkyLight (displays, events, event taps, window lists, window
 levels; list in `docs/reexports.tsv`).  "Exists" does not mean "complete": see "What is done and what is not".  It is
 one piece of a cache of our own for pearOS (see `docs/development/CACHE-LIBRARIES.md` in
@@ -23,8 +23,13 @@ library and ours and compares the output line by line: 31,857 of 34,262 lines eq
 * **Round 7 (2026-12-29):** shadows (`SetShadow`, `SetShadowWithColor`), axial and radial `CGShading`, stroked outlines
   (`CGPathCreateCopyByStrokingPath`, `ReplacePathWithStrokedPath`, straight lines equal element for element), colour
   matching between the named spaces (matrix and curve, no ICC data), fill and stroke colours matched to the destination.
-* **PDF:** documents, pages, the object API, the content scanner, `CGContextDrawPDFPage` (about 95 % of the lines equal;
-  text is not drawn, no encryption, no CCITT/JBIG2 images) and `CGPDFContext` (Apple's library draws our files).
+* **PDF:** documents, pages, the object API, the content scanner, `CGContextDrawPDFPage` (TrueType and OpenType text,
+  substitute fonts for the rest; no encryption, no CCITT/JBIG2 images, no text clipping) and `CGPDFContext` (text stays
+  text with a subset of its font; Apple's library draws our files and extracts their text).
+* **Text:** `CGFont` and the glyph drawing calls, with macOS font smoothing and origin rounding (below).  Differs: macOS
+  snaps the heights of its system fonts to the pixel grid at many sizes up to 18, we do not; `CGFontGetStemV` is 0;
+  CFF fonts without an OpenType wrapper are not read.  CoreText linked over this library passes its own comparison with
+  the same counts as over Apple's.  SwiftUI `ImageRenderer` over it has not been run.
 * **Patterns:** coloured and stencil, phase, alpha as a group.  Scaled and rotated tilings differ: Apple resamples one
   rendered cell, here the callback draws every cell.
 * **Colour spaces:** matrix and curve ICC profiles (read and written), calibrated, Lab, indexed, extended and linear
@@ -69,10 +74,11 @@ Exports under Apple's real names (`CGRectUnion`, `CGContextFillRect`, ...), Appl
 | `CGColorSpace.c`, `CGColor.c`, `CGColorConvert.c`, `CGColorProfile.c` | device and named spaces, matching between them, ICC / calibrated / Lab / indexed spaces, CGColor | - |
 | `CGPDFFilter.c`, `CGPDFParse.c`, `CGPDFDocument.c`, `CGPDFScanner.c`, `CGPDFDraw.c`, `CGPDFContext.c` | reading, drawing and writing PDF | - |
 | `CGPattern.c` | patterns and pattern colour spaces | - |
+| `CGFont.c`, `CGText.c`, `CGPDFText.c` | fonts (read by HarfBuzz, `upstream/harfbuzz`), glyph drawing, text of PDF pages | - |
 | `CGPath.c` | CGPath and CGMutablePath: move/line/quad/curve/close, rect, ellipse, rounded rect, arc, lines, add path, bounding boxes, apply | 26 (of 46) |
 | `CGBitmapContext.c` | 8 bits per component bitmap contexts (RGB premultiplied/skip, first/last, 32 little/big; gray), `FillRect`, `ClearRect`, `ClipToRect` (rectangular clips), CTM calls, gstate stack, alpha, copy blend, current path (`BeginPath`, `MoveToPoint`, `AddLineToPoint`, curves, `AddRect`, `AddEllipseInRect`, `AddArc`, `AddPath`, `ClosePath`) and `FillPath`/`EOFillPath`/`FillEllipseInRect` with an exact-area rasteriser, and stroking (`StrokePath`, `StrokeRect`, `StrokeEllipseInRect`, line width, cap, join, miter limit, stroke colours) | 47 (7 of 13 bitmap, 40 of 127 CGContext functions) |
 
-Not in the slice: PDF, images (CGImage, CGDataProvider), gradients, shadings, layers, fonts and text, dashes, clipping to paths, text, non-uniform scales in strokes, displays, events, colour management (ICC), 16-bit and float bitmaps.  `tools/inventory.py` prints the exact list per header on a Mac (artifact `inventory.txt` of the CI run).
+Not in the slice: non-uniform scales in strokes, displays, CMYK and LUT colour conversion, 16-bit and float bitmaps.  `tools/inventory.py` prints the exact list per header on a Mac (artifact `inventory.txt` of the CI run).
 
 ## How it is tested against Apple (`test/slice_test.c`, `tools/cmp.py`)
 One program, 4,700 lines of output (hex floats, pixel bytes, path elements).  `.github/workflows/cg-diff.yml` on a macOS runner:
