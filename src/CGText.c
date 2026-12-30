@@ -56,6 +56,11 @@ static void draw(struct pcg_context *c, const uint16_t *glyphs, const pcg_point 
         }
         pcg_affine place = m;
         place.tx = d.x; place.ty = d.y;
+        /* a PDF keeps text as text, with its font; patterns and clipping go through the outlines */
+        if (c->pdf && mode < 4 && !g->fpat && !g->spat) {
+            pcg_affine em1 = {m.a * f->upem, m.b * f->upem, m.c * f->upem, m.d * f->upem, place.tx, place.ty};
+            if (pdfw_glyph(c, f, gid, em1, mode)) continue;
+        }
         pcg_path_ref path = PCG(CGPathCreateMutable)();
         if (!path) break;
         if (fill) {

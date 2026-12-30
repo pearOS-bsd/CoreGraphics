@@ -56,7 +56,7 @@ static void tx_line(const char *tag, CGFontRef f, CGFloat size, int how) {
     CGContextSetFont(c, f); CGContextSetFontSize(c, size);
     uint16_t g[8];
     static const char *const names[] = {"H", "a", "g", "y", "ampersand", "at", "eight", "period"};
-    for (int i = 0; i < 8; i++) { const void *s = th_string(names[i]); g[i] = CGFontGetGlyphWithGlyphName(f, s); th_drop(s); }
+    for (int i = 0; i < 8; i++) { const void *s = th_str(names[i]); g[i] = CGFontGetGlyphWithGlyphName(f, s); th_free(s); }
     CGPoint pos[8]; CGSize adv[8];
     for (int i = 0; i < 8; i++) { pos[i] = (CGPoint){2 + i * size * 0.63, 6.3}; adv[i] = (CGSize){size * 0.63, 0}; }
     if (how == 0 || how == 2) CGContextShowGlyphsAtPositions(c, g, pos, 8);
@@ -78,9 +78,46 @@ static void tx_info(const char *tag, CGFontRef f) {
     pb("tx.box.ok", CGFontGetGlyphBBoxes(f, g, 5, box));
     for (int i = 0; i < 5; i++) printf("tx.%s.g%d %d %g %g %g %g\n", tag, i, adv[i], box[i].origin.x, box[i].origin.y, box[i].size.width, box[i].size.height);
     char buf[256];
-    const void *s = CGFontCopyPostScriptName(f); printf("tx.%s.ps %s\n", tag, s ? th_cstr(s, buf, sizeof buf) : "null"); th_drop(s);
-    s = CGFontCopyFullName(f); printf("tx.%s.full %s\n", tag, s ? th_cstr(s, buf, sizeof buf) : "null"); th_drop(s);
-    for (int i = 1; i < 4; i++) { s = CGFontCopyGlyphNameForGlyph(f, (uint16_t)(i * 3)); printf("tx.%s.gn%d %s\n", tag, i, s ? th_cstr(s, buf, sizeof buf) : "null"); if (s) { printf("tx.%s.gi%d %d\n", tag, i, CGFontGetGlyphWithGlyphName(f, s)); th_drop(s); } }
+    const void *s = CGFontCopyPostScriptName(f); printf("tx.%s.ps %s\n", tag, s ? th_cstr(s, buf, sizeof buf) : "null"); th_free(s);
+    s = CGFontCopyFullName(f); printf("tx.%s.full %s\n", tag, s ? th_cstr(s, buf, sizeof buf) : "null"); th_free(s);
+    for (int i = 1; i < 4; i++) { s = CGFontCopyGlyphNameForGlyph(f, (uint16_t)(i * 3)); printf("tx.%s.gn%d %s\n", tag, i, s ? th_cstr(s, buf, sizeof buf) : "null"); if (s) { printf("tx.%s.gi%d %d\n", tag, i, CGFontGetGlyphWithGlyphName(f, s)); th_free(s); } }
+}
+/* text written into a PDF stays text: the page is drawn again from the file */
+static size_t tx_sink(void *info, const void *p, size_t n) { return fwrite(p, 1, n, info); }
+static void tx_pdf(CGFontRef f) {
+    static unsigned char file[1 << 16];
+    FILE *tmp = tmpfile();
+    if (!tmp) return;
+    CGDataConsumerCallbacks cb = {tx_sink, NULL};
+    CGDataConsumerRef to = CGDataConsumerCreate(tmp, &cb);
+    CGRect box = {{0, 0}, {48, 24}};
+    CGContextRef c = CGPDFContextCreate(to, &box, NULL);
+    CGDataConsumerRelease(to);
+    if (!c) { fclose(tmp); return; }
+    CGPDFContextBeginPage(c, NULL);
+    CGContextSetFont(c, f); CGContextSetFontSize(c, 14);
+    uint16_t g[3] = {2, 5, 6};
+    CGPoint at[3] = {{3, 6}, {19, 6}, {33, 6}};
+    CGContextShowGlyphsAtPositions(c, g, at, 3);
+    CGPDFContextEndPage(c);
+    CGPDFContextClose(c);
+    CGContextRelease(c);
+    rewind(tmp);
+    size_t n = fread(file, 1, sizeof file, tmp);
+    fclose(tmp);
+    CGDataProviderRef p = CGDataProviderCreateWithData(NULL, file, n, NULL);
+    CGPDFDocumentRef d = CGPDFDocumentCreateWithProvider(p);
+    CGDataProviderRelease(p);
+    pb("tx.pdf.open", d != NULL);
+    if (!d) return;
+    static unsigned char px[48 * 24 * 4];
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef b = CGBitmapContextCreate(px, 48, 24, 8, 192, cs, kCGImageAlphaPremultipliedLast);
+    CGContextSetRGBFillColor(b, 1, 1, 1, 1); CGContextFillRect(b, box);
+    CGContextDrawPDFPage(b, CGPDFDocumentGetPage(d, 1));
+    tx_dump("tx.pdf", px, 48, 24);
+    CGContextRelease(b); CGColorSpaceRelease(cs);
+    CGPDFDocumentRelease(d);
 }
 static void text(void) {
     CGFontRef f = tx_font("test/fonts/pcgtest.ttf");
@@ -90,13 +127,14 @@ static void text(void) {
     static const CGFloat sizes[] = {3, 7, 10, 14, 18};
     for (int g = 2; g <= 6; g++) for (int i = 0; i < 5; i++) { snprintf(tag, sizeof tag, "tx.size.g%d.s%d", g, i); tx_shape(tag, f, (uint16_t)g, sizes[i], 3.45, 3.55, 0); }
     for (int how = 1; how <= 16; how++) for (int g = 5; g <= 6; g++) { snprintf(tag, sizeof tag, "tx.how%d.g%d", how, g); tx_shape(tag, f, (uint16_t)g, 16, 3.45, 3.55, how); }
+    tx_pdf(f);
     CGFontRelease(f);
     if (!th_have_cf()) return;
     static const char *mac[] = {"Helvetica", "Times-Roman", "LucidaGrande", ".SFNS-Regular", "Menlo-Regular"};
     for (int i = 0; i < 5; i++) {
-        const void *n = th_string(mac[i]);
+        const void *n = th_str(mac[i]);
         CGFontRef m = CGFontCreateWithFontName(n);
-        th_drop(n);
+        th_free(n);
         snprintf(tag, sizeof tag, "mac%d", i);
         tx_info(tag, m);
         if (!m) continue;

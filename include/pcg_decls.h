@@ -423,6 +423,8 @@ PCG_EXPORT pcg_cf PCG(CGPDFStringCopyDate)(struct CGPDFString *s);
 PCG_EXPORT struct CGPDFDictionary *PCG(CGPDFStreamGetDictionary)(struct CGPDFStream *s);
 PCG_EXPORT pcg_cf PCG(CGPDFStreamCopyData)(struct CGPDFStream *s, int *format);
 PCG_EXPORT pcg_cf PCG(CGPDFStreamCopyData)(struct CGPDFStream *s, int *format);
+PCG_EXPORT pcg_image_ref PCG(CGImageCreateWithPNGDataProvider)(pcg_provider_ref provider, const pcg_float *decode, bool interpolate, int intent);
+PCG_EXPORT pcg_image_ref PCG(CGImageCreateWithJPEGDataProvider)(pcg_provider_ref provider, const pcg_float *decode, bool interpolate, int intent);
 PCG_EXPORT void PCG(CGContextDrawPDFPage)(pcg_context_ref c, struct CGPDFPage *page);
 PCG_EXPORT void PCG(CGContextDrawPDFDocument)(pcg_context_ref c, pcg_rect rect, struct CGPDFDocument *doc, int number);
 PCG_EXPORT struct CGPDFContentStream *PCG(CGPDFContentStreamCreateWithPage)(struct CGPDFPage *page);

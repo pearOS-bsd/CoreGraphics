@@ -5,6 +5,8 @@
 #include "pcg_ctx.h"
 #include "pcg_image.h"
 #include "pcg_consumer.h"
+#include "pcg_font.h"
+#include <hb-subset.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <time.h>
@@ -67,6 +69,8 @@ static int res_add(struct res *r, int obj) {
     return (int)r->n;
 }
 struct gs_entry { double ca, CA; int bm; int obj; };
+/* a font in use: written at the end, with the glyphs that were shown */
+struct pdf_font { struct pcg_font *font; int obj; uint8_t *used; };
 struct pdfw {
     struct pcg_data_consumer *out;
     size_t written;
@@ -76,7 +80,8 @@ struct pdfw {
     pcg_rect page_box[5]; bool has_box[5];
     bool open, closed;
     struct str content, annots;
-    struct res images, shadings, states;
+    struct res images, shadings, states, fontres;
+    struct pdf_font *fonts; size_t nfonts;
     struct gs_entry *gs; size_t ngs;
     int depth;                      /* q without Q on the current page */
     int pageobj;                    /* reserved early when a destination names the page */
@@ -119,6 +124,90 @@ static void obj_stream(struct pdfw *w, int n, const char *dict, const void *data
     free(z);
 }
 
+/* ---- fonts: a subset with the same glyph numbers, as a CID font over Identity-H ---- */
+static void write_font(struct pdfw *w, struct pdf_font *pf) {
+    struct pcg_font *f = pf->font;
+    hb_subset_input_t *in = hb_subset_input_create_or_fail();
+    if (!in) return;
+    hb_set_t *glyphs = hb_subset_input_glyph_set(in);
+    for (unsigned g = 0; g < f->nglyphs; g++) if (pf->used[g >> 3] & 1 << (g & 7)) hb_set_add(glyphs, g);
+    hb_subset_input_set_flags(in, HB_SUBSET_FLAGS_RETAIN_GIDS | HB_SUBSET_FLAGS_NOTDEF_OUTLINE);
+    hb_ot_var_axis_info_t axes[64];
+    unsigned naxes = 64, ncoords = 0;
+    hb_ot_var_get_axis_infos(f->face, 0, &naxes, axes);
+    const float *coords = hb_font_get_var_coords_design(f->font, &ncoords);
+    for (unsigned i = 0; i < naxes; i++) hb_subset_input_pin_axis_location(in, f->face, axes[i].tag, i < ncoords ? coords[i] : axes[i].default_value);
+    hb_face_t *part = hb_subset_or_fail(f->face, in);
+    hb_subset_input_destroy(in);
+    hb_blob_t *blob = hb_face_reference_blob(part ? part : f->face);
+    unsigned len;
+    const char *bytes = hb_blob_get_data(blob, &len);
+    hb_blob_t *cff = hb_face_reference_table(part ? part : f->face, HB_TAG('C', 'F', 'F', ' '));
+    bool postscript = hb_blob_get_length(cff) != 0;
+    hb_blob_destroy(cff);
+
+    char name[128] = "Font";
+    unsigned nl = sizeof name - 8;
+    hb_ot_name_get_utf8(f->face, HB_OT_NAME_ID_POSTSCRIPT_NAME, HB_LANGUAGE_INVALID, &nl, name + 7);
+    for (int i = 0; i < 6; i++) name[i] = (char)('A' + (pf->obj * 7 + i * (i + 3)) % 26); /* the subset tag */
+    name[6] = '+';
+    if (!nl) strcpy(name + 7, "Font");
+    for (char *p = name + 7; *p; p++) if (*p <= ' ' || strchr("()<>[]{}/%#", *p) || *p > 126) *p = '-';
+
+    int file = new_obj(w), desc = new_obj(w), cid = new_obj(w), uni = new_obj(w);
+    char dict[64];
+    if (postscript) strcpy(dict, "/Subtype /OpenType");
+    else snprintf(dict, sizeof dict, "/Length1 %u", len);
+    obj_stream(w, file, dict, bytes, len);
+    hb_blob_destroy(blob);
+    if (part) hb_face_destroy(part);
+
+    double k = 1000.0 / f->upem;
+    pcg_rect bb = PCG(CGFontGetFontBBox)(f);
+    struct str d = {0};
+    s_fmt(&d, "<< /Type /FontDescriptor /FontName /%s /Flags 4 /FontBBox [%d %d %d %d] /ItalicAngle %d /Ascent %d /Descent %d /CapHeight %d /StemV 80 /%s %d 0 R >>",
+          name, (int)(bb.origin.x * k), (int)(bb.origin.y * k), (int)((bb.origin.x + bb.size.width) * k), (int)((bb.origin.y + bb.size.height) * k),
+          (int)PCG(CGFontGetItalicAngle)(f), (int)(PCG(CGFontGetAscent)(f) * k), (int)(PCG(CGFontGetDescent)(f) * k), (int)(PCG(CGFontGetCapHeight)(f) * k),
+          postscript ? "FontFile3" : "FontFile2", file);
+    obj_text(w, desc, d.d);
+    d.n = 0;
+    s_fmt(&d, "<< /Type /Font /Subtype /CIDFontType%d /BaseFont /%s /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>", postscript ? 0 : 2, name);
+    s_fmt(&d, " /FontDescriptor %d 0 R%s /W [", desc, postscript ? "" : " /CIDToGIDMap /Identity");
+    for (unsigned g = 0; g < f->nglyphs; g++) if (pf->used[g >> 3] & 1 << (g & 7)) { s_fmt(&d, " %u [", g); s_num(&d, pcg_font_advance(f, g) * k); s_add(&d, "]", 1); }
+    s_add(&d, " ] >>", 5);
+    obj_text(w, cid, d.d);
+
+    /* what each glyph stands for, from the font's own character map */
+    hb_map_t *map = hb_map_create();
+    hb_set_t *unicodes = hb_set_create();
+    hb_face_collect_nominal_glyph_mapping(f->face, map, unicodes);
+    uint32_t *back = calloc(f->nglyphs, sizeof *back);
+    for (hb_codepoint_t u = HB_SET_VALUE_INVALID; back && hb_set_next(unicodes, &u);) {
+        hb_codepoint_t g = hb_map_get(map, u);
+        if (g < f->nglyphs && !back[g]) back[g] = u;
+    }
+    struct str m = {0}, lines = {0};
+    int count = 0;
+    s_fmt(&m, "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n");
+    for (unsigned g = 0; back && g < f->nglyphs; g++) {
+        if (!(pf->used[g >> 3] & 1 << (g & 7)) || !back[g]) continue;
+        uint32_t u = back[g];
+        if (u < 0x10000) s_fmt(&lines, "<%04X> <%04X>\n", g, u);
+        else s_fmt(&lines, "<%04X> <%04X%04X>\n", g, 0xd800 + ((u - 0x10000) >> 10), 0xdc00 + ((u - 0x10000) & 0x3ff));
+        if (++count == 100) { s_fmt(&m, "%d beginbfchar\n", count); s_add(&m, lines.d, lines.n); s_fmt(&m, "endbfchar\n"); lines.n = 0; count = 0; }
+    }
+    if (count) { s_fmt(&m, "%d beginbfchar\n", count); s_add(&m, lines.d, lines.n); s_fmt(&m, "endbfchar\n"); }
+    s_fmt(&m, "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
+    obj_stream(w, uni, "", m.d, m.n);
+    free(m.d); free(lines.d); free(back);
+    hb_map_destroy(map); hb_set_destroy(unicodes);
+
+    d.n = 0;
+    s_fmt(&d, "<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [%d 0 R] /ToUnicode %d 0 R >>", name, cid, uni);
+    obj_text(w, pf->obj, d.d);
+    free(d.d);
+}
+
 /* ---- pages ---- */
 static void begin_page(struct pcg_context *c, const pcg_rect *media) {
     struct pdfw *w = c->pdf;
@@ -149,10 +238,10 @@ static void end_page(struct pcg_context *c) {
         double v[4] = {r.origin.x, r.origin.y, r.origin.x + r.size.width, r.origin.y + r.size.height};
         s_fmt(&d, " /%s [", boxes[i]); s_nums(&d, 4, v); s_add(&d, "]", 1);
     }
-    s_fmt(&d, " /Resources << /ProcSet [/PDF /ImageB /ImageC /ImageI]");
-    static const struct { const char *kind, *prefix; } kinds[3] = {{"XObject", "Im"}, {"Shading", "Sh"}, {"ExtGState", "Gs"}};
-    const struct res *r[3] = {&w->images, &w->shadings, &w->states};
-    for (int k = 0; k < 3; k++) if (r[k]->n) {
+    s_fmt(&d, " /Resources << /ProcSet [/PDF /Text /ImageB /ImageC /ImageI]");
+    static const struct { const char *kind, *prefix; } kinds[4] = {{"XObject", "Im"}, {"Shading", "Sh"}, {"ExtGState", "Gs"}, {"Font", "F"}};
+    const struct res *r[4] = {&w->images, &w->shadings, &w->states, &w->fontres};
+    for (int k = 0; k < 4; k++) if (r[k]->n) {
         s_fmt(&d, " /%s <<", kinds[k].kind);
         for (size_t i = 0; i < r[k]->n; i++) s_fmt(&d, " /%s%zu %d 0 R", kinds[k].prefix, i + 1, r[k]->v[i]);
         s_add(&d, " >>", 3);
@@ -177,6 +266,7 @@ static void close_file(struct pcg_context *c) {
     if (w->closed) return;
     end_page(c);
     if (!w->npages) { begin_page(c, NULL); end_page(c); } /* a document has at least one page */
+    for (size_t i = 0; i < w->nfonts; i++) write_font(w, &w->fonts[i]);
     struct str d = {0};
     s_add(&d, "<< /Type /Pages /Kids [", 23);
     for (size_t i = 0; i < w->npages; i++) s_fmt(&d, "%d 0 R ", w->pages[i]);
@@ -215,6 +305,8 @@ void pdfw_free(struct pcg_context *c) {
     struct pdfw *w = c->pdf;
     close_file(c);
     free(w->off); free(w->pages); free(w->content.d); free(w->annots.d); free(w->images.v); free(w->shadings.v); free(w->states.v);
+    for (size_t i = 0; i < w->nfonts; i++) { PCG(CGFontRelease)(w->fonts[i].font); free(w->fonts[i].used); }
+    free(w->fonts); free(w->fontres.v);
     free(w->gs); free(w->info.d); free(w->dests.d); free(w);
     c->pdf = NULL;
 }
@@ -279,6 +371,36 @@ static void path(struct str *s, pcg_path_ref p, pcg_affine t) {
     }
 }
 static void matrix(struct str *s, pcg_affine t) { double v[6] = {t.a, t.b, t.c, t.d, t.tx, t.ty}; s_nums(s, 6, v); s_add(s, "cm\n", 3); }
+/* one glyph as text: tm takes the em square to the page; mode is the context's text drawing mode (0..3) */
+bool pdfw_glyph(struct pcg_context *c, struct pcg_font *font, unsigned glyph, pcg_affine tm, int mode) {
+    if (!recording(c) || glyph >= font->nglyphs || glyph > 0xffff) return false;
+    struct pdfw *w = c->pdf;
+    struct gstate *g = c->gs;
+    size_t i = 0;
+    while (i < w->nfonts && !pcg_font_same(w->fonts[i].font, font)) i++;
+    if (i == w->nfonts) {
+        struct pdf_font *m = realloc(w->fonts, (i + 1) * sizeof *m);
+        if (!m) return false;
+        w->fonts = m;
+        m[i] = (struct pdf_font){PCG(CGFontRetain)(font), new_obj(w), calloc(font->nglyphs / 8 + 1, 1)};
+        if (!m[i].used) return false;
+        w->nfonts++;
+        res_add(&w->fontres, m[i].obj);
+    }
+    w->fonts[i].used[glyph >> 3] |= (uint8_t)(1 << (glyph & 7));
+    state(c, g->fill[3], g->stroke[3]);
+    if (mode == 0 || mode == 2) color(&w->content, g->fill, g->isgray, false);
+    if (mode == 1 || mode == 2) {
+        color(&w->content, g->stroke, g->sisgray, true);
+        s_num(&w->content, g->lw * sqrt(fabs(g->ctm.a * g->ctm.d - g->ctm.b * g->ctm.c)));
+        s_add(&w->content, "w\n", 2);
+    }
+    s_fmt(&w->content, "BT /F%zu 1 Tf %d Tr ", i + 1, mode);
+    double v[6] = {tm.a, tm.b, tm.c, tm.d, tm.tx, tm.ty};
+    s_nums(&w->content, 6, v);
+    s_fmt(&w->content, "Tm <%04X> Tj ET\n", glyph);
+    return true;
+}
 void pdfw_paint(struct pcg_context *c, pcg_path_ref p, int fill, bool stroke) {
     if (!recording(c) || !p || !p->n) return;
     struct pdfw *w = c->pdf;

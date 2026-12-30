@@ -15,4 +15,8 @@ void pcg_font_outline(struct pcg_font *f, unsigned glyph, pcg_affine m, pcg_path
 /* the same with the smoothing dilation: swept by [-dx, dx] horizontally and [0, dy] against the y axis */
 void pcg_font_outline_dilated(struct pcg_font *f, unsigned glyph, pcg_affine m, double dx, double dy, pcg_path_ref path);
 double pcg_font_advance(struct pcg_font *f, unsigned glyph); /* font units */
+/* the same face at the same variation */
+bool pcg_font_same(struct pcg_font *a, struct pcg_font *b);
+struct pcg_context;
+bool pdfw_glyph(struct pcg_context *c, struct pcg_font *font, unsigned glyph, pcg_affine tm, int mode);
 #endif

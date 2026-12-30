@@ -142,6 +142,19 @@ PCG_EXPORT bool PCG(CGFontGetGlyphBBoxes)(pcg_font_ref f, const uint16_t *glyphs
     return ok;
 }
 
+bool pcg_font_same(struct pcg_font *a, struct pcg_font *b) {
+    if (a == b) return true;
+    if (a->nglyphs != b->nglyphs || a->upem != b->upem || a->index != b->index) return false;
+    hb_blob_t *x = hb_face_reference_blob(a->face), *y = hb_face_reference_blob(b->face);
+    unsigned n, m, na = 0, nb = 0;
+    const char *p = hb_blob_get_data(x, &n), *q = hb_blob_get_data(y, &m);
+    bool same = n == m && (p == q || !memcmp(p, q, n));
+    const int *u = hb_font_get_var_coords_normalized(a->font, &na), *v = hb_font_get_var_coords_normalized(b->font, &nb);
+    same = same && na == nb && (!na || !memcmp(u, v, na * sizeof *u));
+    hb_blob_destroy(x); hb_blob_destroy(y);
+    return same;
+}
+
 /* ---- outlines ---- */
 struct pen { pcg_affine m; pcg_path_ref path; double *pt; size_t n, cap; size_t *end; size_t ne, ecap; double sx, sy, cx, cy; };
 static void put(struct pen *p, double x, double y) {
