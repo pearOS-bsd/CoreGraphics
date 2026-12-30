@@ -1,7 +1,7 @@
 /* Colour matching between the named colour spaces: matrix and curve per space, through D50 XYZ.  BSD-2-Clause.
  * Primaries are the XYZ values macOS 26.7.2 answers for each space's (1,0,0), (0,1,0), (0,0,1); curves are fitted on
  * the same measurements.  DeviceRGB behaves as sRGB and DeviceGray as the sRGB curve on luminance, as measured.
- * No ICC profile data is read: the generic CMYK space is table based on macOS, here it is the plain
+ * The generic CMYK space is table based on macOS: its profile is read from the system, and without it it is the plain
  * (1 - ink) (1 - black) model, so CMYK results differ. */
 #include "pcg_cs.h"
 
@@ -87,6 +87,15 @@ static void to_xyz(pcg_colorspace_ref cs, const pcg_float *v, double xyz[3]) {
         for (int i = 0; i < 3; i++) xyz[i] = p->m[3 * i] * l[0] + p->m[3 * i + 1] * l[1] + p->m[3 * i + 2] * l[2];
         return;
     }
+    if (cs->model == PCG_CS_CMYK || cs->model == PCG_CS_RGB) {
+        const struct pcg_profile *t = p ? p : cs->model == PCG_CS_CMYK ? pcg_generic_cmyk() : NULL;
+        if (t && t->to_pcs) {
+            double d[4] = {0};
+            for (int i = 0; i < cs->ncomp; i++) d[i] = v[i];
+            pcg_lut_to_xyz(t->to_pcs, d, xyz);
+            return;
+        }
+    }
     switch (cs->model) {
     case PCG_CS_GRAY: { double y = decode(gray_curve(cs->name), v[0]); for (int i = 0; i < 3; i++) xyz[i] = D50[i] * y; return; }
     case PCG_CS_XYZ: for (int i = 0; i < 3; i++) xyz[i] = v[i]; return;
@@ -116,6 +125,15 @@ static void from_xyz(pcg_colorspace_ref cs, const double xyz[3], pcg_float *out)
         return;
     }
     if (cs->model == PCG_CS_INDEXED) { out[0] = 0; return; } /* not a destination */
+    if (cs->model == PCG_CS_CMYK || cs->model == PCG_CS_RGB) {
+        const struct pcg_profile *t = p ? p : cs->model == PCG_CS_CMYK ? pcg_generic_cmyk() : NULL;
+        if (t && t->from_pcs) {
+            double d[4] = {0};
+            pcg_lut_from_xyz(t->from_pcs, xyz, d);
+            for (int i = 0; i < cs->ncomp; i++) out[i] = d[i];
+            return;
+        }
+    }
     switch (cs->model) {
     case PCG_CS_GRAY: { double v = encode(gray_curve(cs->name), xyz[1]); out[0] = BOUND(v); return; }
     case PCG_CS_XYZ: for (int i = 0; i < 3; i++) out[i] = xyz[i]; return;

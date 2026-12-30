@@ -1,11 +1,16 @@
-/* Colour spaces made from data: ICC profiles (matrix and curve ones; LUT profiles keep their bytes and behave as the
- * generic space of their kind), calibrated RGB and gray, Lab, indexed, the extended and linear copies, and the ICC data
+/* Colour spaces made from data: ICC profiles (matrix and curve ones; LUT ones (mft1, mft2) convert through their
+ * tables), calibrated RGB and gray, Lab, indexed, the extended and linear copies, and the ICC data
  * and property lists handed back to programs.  BSD-2-Clause.  Format: ICC.1:2010; behaviour: test/spaces.inc. */
+#include <stdio.h>
 #include "pcg_cs.h"
 
+static void lut_free(struct pcg_lut *t) {
+    if (t) { free(t->itab); free(t->clut); free(t->otab); free(t); }
+}
 void pcg_profile_free(struct pcg_profile *p) {
     if (!p) return;
     for (int i = 0; i < 3; i++) free(p->trc[i].tab);
+    lut_free(p->to_pcs); lut_free(p->from_pcs);
     free(p->icc); free(p);
 }
 double pcg_curve_decode(const struct pcg_curve *k, double v) {
@@ -76,6 +81,104 @@ static bool icc_curve(const uint8_t *p, size_t n, uint32_t sig, struct pcg_curve
     return true;
 }
 
+/* ---- lookup tables ---- */
+static uint16_t *lut_entries(const uint8_t *p, size_t count, bool wide) {
+    uint16_t *v = malloc(count * sizeof *v);
+    for (size_t i = 0; v && i < count; i++) v[i] = wide ? (uint16_t)(p[2 * i] << 8 | p[2 * i + 1]) : (uint16_t)(p[i] * 257);
+    return v;
+}
+static struct pcg_lut *icc_lut(const uint8_t *p, size_t n, uint32_t sig, bool lab) {
+    size_t len; const uint8_t *t = icc_tag(p, n, sig, &len);
+    if (!t || len < 52) return NULL;
+    bool wide = be32(t) == SIG('m', 'f', 't', '2');
+    if (!wide && be32(t) != SIG('m', 'f', 't', '1')) return NULL;
+    int in = t[8], out = t[9], grid = t[10], nin = wide ? t[48] << 8 | t[49] : 256, nout = wide ? t[50] << 8 | t[51] : 256;
+    if (in < 1 || in > 4 || out < 1 || out > 4 || grid < 2 || nin < 2 || nout < 2) return NULL;
+    size_t cells = (size_t)out, unit = wide ? 2 : 1, at = wide ? 52 : 48;
+    for (int i = 0; i < in; i++) cells *= (size_t)grid;
+    if (cells > len || at + ((size_t)in * (size_t)nin + cells + (size_t)out * (size_t)nout) * unit > len) return NULL;
+    struct pcg_lut *l = calloc(1, sizeof *l);
+    if (!l) return NULL;
+    *l = (struct pcg_lut){in, out, grid, nin, nout, lab, wide, NULL, NULL, NULL};
+    l->itab = lut_entries(t + at, (size_t)in * (size_t)nin, wide); at += (size_t)in * (size_t)nin * unit;
+    l->clut = lut_entries(t + at, cells, wide); at += cells * unit;
+    l->otab = lut_entries(t + at, (size_t)out * (size_t)nout, wide);
+    if (!l->itab || !l->clut || !l->otab) { lut_free(l); return NULL; }
+    return l;
+}
+static double lut_curve(const uint16_t *tab, int n, double v) {
+    double t = (v < 0 ? 0 : v > 1 ? 1 : v) * (n - 1);
+    int i = (int)t; if (i >= n - 1) i = n - 2;
+    return (tab[i] + (t - i) * (tab[i + 1] - tab[i])) / 65535.0;
+}
+static void lut_run(const struct pcg_lut *l, const double *in, double *out) {
+    double frac[4]; size_t stride[4], base = 0, s = (size_t)l->out;
+    for (int i = l->in - 1; i >= 0; i--) { stride[i] = s; s *= (size_t)l->grid; }
+    for (int i = 0; i < l->in; i++) {
+        double x = lut_curve(l->itab + i * l->nin, l->nin, in[i]) * (l->grid - 1);
+        int c = (int)x; if (c >= l->grid - 1) c = l->grid - 2;
+        frac[i] = x - c; base += (size_t)c * stride[i];
+    }
+    double v[4] = {0};
+    for (int corner = 0; corner < 1 << l->in; corner++) {
+        double w = 1; size_t at = base;
+        for (int i = 0; i < l->in; i++) {
+            if (corner >> i & 1) { w *= frac[i]; at += stride[i]; }
+            else w *= 1 - frac[i];
+        }
+        for (int k = 0; w > 0 && k < l->out; k++) v[k] += w * l->clut[at + (size_t)k];
+    }
+    for (int k = 0; k < l->out; k++) out[k] = lut_curve(l->otab + k * l->nout, l->nout, v[k] / 65535.0);
+}
+static const double pcs_white[3] = {0.9642, 1, 0.8249};
+void pcg_lut_to_xyz(const struct pcg_lut *l, const double *dev, double xyz[3]) {
+    double v[4] = {0};
+    lut_run(l, dev, v);
+    if (!l->lab) { for (int i = 0; i < 3; i++) xyz[i] = v[i] * 65535 / 32768; return; }
+    /* the two table types encode Lab differently */
+    double L = l->wide ? v[0] * 65535 * 100 / 65280 : v[0] * 100, a = l->wide ? v[1] * 65535 / 256 - 128 : v[1] * 255 - 128,
+           b = l->wide ? v[2] * 65535 / 256 - 128 : v[2] * 255 - 128, fy = (L + 16) / 116, f[3] = {fy + a / 500, fy, fy - b / 200};
+    for (int i = 0; i < 3; i++) xyz[i] = pcs_white[i] * (f[i] * f[i] * f[i] > 216.0 / 24389 ? f[i] * f[i] * f[i] : (116 * f[i] - 16) * 27 / 24389);
+}
+void pcg_lut_from_xyz(const struct pcg_lut *l, const double xyz[3], double *dev) {
+    double v[3];
+    if (!l->lab) for (int i = 0; i < 3; i++) v[i] = xyz[i] * 32768 / 65535;
+    else {
+        double f[3];
+        for (int i = 0; i < 3; i++) { double t = xyz[i] / pcs_white[i]; f[i] = t > 216.0 / 24389 ? cbrt(t) : (24389.0 / 27 * t + 16) / 116; }
+        double L = 116 * f[1] - 16, a = 500 * (f[0] - f[1]), b = 200 * (f[1] - f[2]);
+        v[0] = l->wide ? L * 65280 / 100 / 65535 : L / 100;
+        v[1] = l->wide ? (a + 128) * 256 / 65535 : (a + 128) / 255;
+        v[2] = l->wide ? (b + 128) * 256 / 65535 : (b + 128) / 255;
+    }
+    lut_run(l, v, dev);
+}
+/* relative colorimetric (table 1), else the perceptual one; only for spaces of three or four device components */
+static void icc_luts(const uint8_t *data, size_t n, int ncomp, struct pcg_profile *p) {
+    bool lab = be32(data + 20) == SIG('L', 'a', 'b', ' ');
+    p->to_pcs = icc_lut(data, n, SIG('A', '2', 'B', '1'), lab);
+    if (!p->to_pcs) p->to_pcs = icc_lut(data, n, SIG('A', '2', 'B', '0'), lab);
+    p->from_pcs = icc_lut(data, n, SIG('B', '2', 'A', '1'), lab);
+    if (!p->from_pcs) p->from_pcs = icc_lut(data, n, SIG('B', '2', 'A', '0'), lab);
+    if (p->to_pcs && (p->to_pcs->in != ncomp || p->to_pcs->out != 3)) { lut_free(p->to_pcs); p->to_pcs = NULL; }
+    if (p->from_pcs && (p->from_pcs->in != 3 || p->from_pcs->out != ncomp)) { lut_free(p->from_pcs); p->from_pcs = NULL; }
+}
+const struct pcg_profile *pcg_generic_cmyk(void) {
+    static struct pcg_profile *volatile loaded;
+    static volatile int tried;
+    if (!tried) {
+        FILE *f = fopen("/System/Library/ColorSync/Profiles/Generic CMYK Profile.icc", "rb");
+        uint8_t *d = f ? malloc(1 << 20) : NULL;
+        size_t n = d ? fread(d, 1, 1 << 20, f) : 0;
+        if (f) fclose(f);
+        struct pcg_profile *p = n >= 132 ? calloc(1, sizeof *p) : NULL;
+        if (p) { icc_luts(d, n, 4, p); loaded = p; } /* kept for the life of the program */
+        free(d);
+        tried = 1;
+    }
+    return loaded;
+}
+
 /* a space equal to a built-in one gets its name (measured: the Mac's own sRGB, P3, Adobe RGB... files come back named) */
 static const char *const known[] = {"kCGColorSpaceSRGB", "kCGColorSpaceDisplayP3", "kCGColorSpaceAdobeRGB1998", "kCGColorSpaceGenericRGB",
                                     "kCGColorSpaceITUR_2020", "kCGColorSpaceROMMRGB", "kCGColorSpaceGenericGrayGamma2_2", "kCGColorSpaceGenericGray", "kCGColorSpaceLinearGray",
@@ -115,6 +218,7 @@ static pcg_colorspace_ref from_icc(const uint8_t *data, size_t n) {
         p->matrix = icc_curve(data, n, SIG('r', 'T', 'R', 'C'), &p->trc[0]) && icc_curve(data, n, SIG('g', 'T', 'R', 'C'), &p->trc[1]) &&
                     icc_curve(data, n, SIG('b', 'T', 'R', 'C'), &p->trc[2]);
     } else if (model == PCG_CS_GRAY) p->matrix = icc_curve(data, n, SIG('k', 'T', 'R', 'C'), &p->trc[0]);
+    if (model == PCG_CS_CMYK || (model == PCG_CS_RGB && !p->matrix)) icc_luts(data, n, ncomp, p);
     const char *name = "";
     int flags = 0;
     if (p->matrix) {

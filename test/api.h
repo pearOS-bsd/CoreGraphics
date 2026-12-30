@@ -36,5 +36,7 @@ enum { kCGPDFObjectTypeNull = 1, kCGPDFObjectTypeBoolean, kCGPDFObjectTypeIntege
 enum { kCGPDFMediaBox = 0, kCGPDFCropBox, kCGPDFBleedBox, kCGPDFTrimBox, kCGPDFArtBox };
 typedef pcg_pattern_ref CGPatternRef; typedef pcg_pattern_callbacks CGPatternCallbacks;
 enum { kCGRenderingIntentDefault = 0 };
+typedef pcg_font_ref CGFontRef;
+enum { kCGTextFill, kCGTextStroke, kCGTextFillStroke, kCGTextInvisible, kCGTextFillClip, kCGTextStrokeClip, kCGTextFillStrokeClip, kCGTextClip };
 typedef pcg_shading_ref CGShadingRef; typedef pcg_layer_ref CGLayerRef; typedef pcg_direct_callbacks CGDataProviderDirectCallbacks; typedef pcg_sequential_callbacks CGDataProviderSequentialCallbacks;
 #endif

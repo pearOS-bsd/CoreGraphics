@@ -3,6 +3,7 @@
  * Lab colours, images and image masks with soft masks, forms, axial and radial shadings, tiling and shading patterns,
  * constant alpha, blend modes.  Not yet: text (there are no fonts), mesh shadings, soft masks of groups. */
 #include "pcg_pdfcs.h"
+#include "pcg_pdftext.h"
 #include "pcg_cs.h"
 #include <stdio.h>
 #ifdef PCG_USE_CF
@@ -302,12 +303,13 @@ static void pcs_rgb(const struct pcs *s, const double *c, double *rgb) {
 }
 
 /* ---- the graphics state the context does not keep for us ---- */
-struct pstate { struct pcs *fcs, *scs; double fc[FN_MAX], sc[FN_MAX], fa, sa; char *fpat, *spat; };
+struct pstate { struct pcs *fcs, *scs; double fc[FN_MAX], sc[FN_MAX], fa, sa; char *fpat, *spat; struct pdftext text; };
 struct draw {
     pcg_context_ref c;
     struct CGPDFDocument *doc;
     struct pdfarena arena;
     int depth;
+    struct pdffont *fonts; /* those the page has used */
     pcg_affine base; /* the context's CTM when the current content stream began: pattern space starts there */
 };
 static void set_color(struct draw *d, const struct pstate *g, bool stroke) {
@@ -400,6 +402,7 @@ static void pattern(struct draw *d, const struct pstate *g, bool stroke, struct 
                 st.fcs = st.scs = ps ? ps->base : NULL;
                 memcpy(st.fc, stroke ? g->sc : g->fc, sizeof st.fc); memcpy(st.sc, st.fc, sizeof st.sc);
             } else { st.fcs = st.scs = pcs_new(&d->arena, K_GRAY, 1); }
+            st.text.th = 1;
             if ((i1 - i0) * (j1 - j0) <= 20000)
                 for (double j = j0; j <= j1; j++) for (double i = i0; i <= i1; i++) {
                     PCG(CGContextSaveGState)(d->c);
@@ -424,6 +427,30 @@ static pdfobj *either(struct CGPDFDictionary *d, const char *longname, const cha
     return o ? o : pdf_dict_get(d, shortname);
 }
 /* JPEG data goes through ImageIO, as on a Mac it goes through the system's JPEG decoder; without it the image is left out */
+/* PNG and JPEG images are ImageIO's to decode, as they are on a Mac (the image it returns is its CoreGraphics's) */
+#ifdef PCG_USE_CF
+static pcg_image_ref imageio_image(pcg_provider_ref provider) {
+    static void *io;
+    if (!io) io = dlopen("/System/Library/Frameworks/ImageIO.framework/ImageIO", RTLD_LAZY);
+    if (!io || !provider) return NULL;
+    CFTypeRef (*src)(CFDataRef, CFDictionaryRef) = (CFTypeRef (*)(CFDataRef, CFDictionaryRef))dlsym(io, "CGImageSourceCreateWithData");
+    pcg_image_ref (*img)(CFTypeRef, size_t, CFDictionaryRef) = (pcg_image_ref (*)(CFTypeRef, size_t, CFDictionaryRef))dlsym(io, "CGImageSourceCreateImageAtIndex");
+    CFDataRef d = src && img ? (CFDataRef)PCG(CGDataProviderCopyData)(provider) : NULL;
+    CFTypeRef s = d ? src(d, NULL) : NULL;
+    pcg_image_ref image = s ? img(s, 0, NULL) : NULL;
+    if (s) CFRelease(s);
+    if (d) CFRelease(d);
+    return image;
+}
+#else
+static pcg_image_ref imageio_image(pcg_provider_ref provider) { (void)provider; return NULL; }
+#endif
+PCG_EXPORT pcg_image_ref PCG(CGImageCreateWithPNGDataProvider)(pcg_provider_ref provider, const pcg_float *decode, bool interpolate, int intent) {
+    PCG_CALL(); (void)decode; (void)interpolate; (void)intent; return imageio_image(provider);
+}
+PCG_EXPORT pcg_image_ref PCG(CGImageCreateWithJPEGDataProvider)(pcg_provider_ref provider, const pcg_float *decode, bool interpolate, int intent) {
+    PCG_CALL(); (void)decode; (void)interpolate; (void)intent; return imageio_image(provider);
+}
 static uint8_t *jpeg_rgb(const uint8_t *data, size_t len, size_t w, size_t h) {
 #ifdef PCG_USE_CF
     static void *io;
@@ -646,18 +673,24 @@ static void set_space(struct pstate *g, bool stroke, struct pcs *cs) {
     if (stroke) { g->scs = cs; g->spat = NULL; } else { g->fcs = cs; g->fpat = NULL; }
 }
 
+/* a string of the page, in the colours of its state */
+static void show(struct draw *d, const struct pstate *g, pcg_affine *tm, const pdfobj *s) {
+    set_color(d, g, false); set_color(d, g, true);
+    pdf_text_show(d->c, &g->text, tm, s->u.str.bytes, s->u.str.len);
+}
+
 static void run(struct draw *d, struct CGPDFStream *const *streams, size_t n, struct CGPDFDictionary *res, struct pstate g) {
     struct pdfops o;
     pdf_ops_open(&o, d->doc, streams, n);
     pcg_context_ref c = d->c;
     struct pstate *saved = NULL;
     size_t depth = 0, cap = 0;
-    int clip = 0, text = 0;
+    int clip = 0;
+    pcg_affine tm = {1, 0, 0, 1, 0, 0}, line = tm; /* the text and line matrices */
     char op[16];
     long budget = 2000000;
     while (budget-- > 0 && pdf_ops_next(&o, op, sizeof op)) {
 #define IS(s) (!strcmp(op, s))
-        if (text) { if (IS("ET")) text = 0; continue; }
         if (IS("q")) {
             if (depth == cap) {
                 size_t nc = cap ? cap * 2 : 8;
@@ -707,7 +740,36 @@ static void run(struct draw *d, struct CGPDFStream *const *streams, size_t n, st
         else if (IS("sh")) { const char *s = name_top(&o); if (s) shading(d, pdf_dict_get(pdf_dict_dict(res, "Shading"), s), res, g.fa); }
         else if (IS("Do")) { const char *s = name_top(&o); if (s) xobject(d, s, res, g); }
         else if (IS("EI")) { if (o.n) image(d, &o.stack[o.n - 1]->u.stm, res, &g); }
-        else if (IS("BT")) text = 1;
+        else if (IS("BT")) tm = line = (pcg_affine){1, 0, 0, 1, 0, 0};
+        else if (IS("Tf")) {
+            const char *s = o.n >= 2 && o.stack[o.n - 2]->type == PDF_NAME ? o.stack[o.n - 2]->u.name : NULL;
+            g.text.font = s ? pdf_font_get(&d->fonts, pdf_dict_dict(pdf_dict_dict(res, "Font"), s)) : NULL;
+            g.text.size = num(&o, 0);
+        } else if (IS("Tc")) g.text.tc = num(&o, 0);
+        else if (IS("Tw")) g.text.tw = num(&o, 0);
+        else if (IS("Tz")) g.text.th = num(&o, 0) / 100;
+        else if (IS("TL")) g.text.tl = num(&o, 0);
+        else if (IS("Ts")) g.text.ts = num(&o, 0);
+        else if (IS("Tr")) g.text.mode = (int)num(&o, 0);
+        else if (IS("Tm")) tm = line = (pcg_affine){num(&o, 5), num(&o, 4), num(&o, 3), num(&o, 2), num(&o, 1), num(&o, 0)};
+        else if (IS("Td") || IS("TD") || IS("T*") || IS("'") || IS("\"")) {
+            double x = 0, y = -g.text.tl;
+            if (IS("Td") || IS("TD")) { x = num(&o, 1); y = num(&o, 0); }
+            if (IS("TD")) g.text.tl = -y;
+            if (IS("\"")) { g.text.tw = num(&o, 2); g.text.tc = num(&o, 1); }
+            line.tx += x * line.a + y * line.c; line.ty += x * line.b + y * line.d;
+            tm = line;
+            if ((IS("'") || IS("\"")) && o.n && o.stack[o.n - 1]->type == PDF_STRING) show(d, &g, &tm, o.stack[o.n - 1]);
+        } else if (IS("Tj")) { if (o.n && o.stack[o.n - 1]->type == PDF_STRING) show(d, &g, &tm, o.stack[o.n - 1]); }
+        else if (IS("TJ") && o.n && o.stack[o.n - 1]->type == PDF_ARRAY) {
+            struct CGPDFArray *a = &o.stack[o.n - 1]->u.arr;
+            for (size_t i = 0; i < a->n; i++) {
+                pdfobj *e = a->v[i];
+                double v;
+                if (e->type == PDF_STRING) show(d, &g, &tm, e);
+                else if (pdf_number(e, &v)) { double x = -v / 1000 * g.text.size * g.text.th; tm.tx += x * tm.a; tm.ty += x * tm.b; }
+            }
+        }
 #undef IS
     }
     while (depth--) PCG(CGContextRestoreGState)(c);
@@ -719,10 +781,11 @@ static void run(struct draw *d, struct CGPDFStream *const *streams, size_t n, st
 PCG_EXPORT void PCG(CGContextDrawPDFPage)(pcg_context_ref c, struct CGPDFPage *page) {
     PCG_CALL();
     if (!c || !page) return;
-    struct draw d = {c, page->doc, {0}, 0, {1, 0, 0, 1, 0, 0}};
+    struct draw d = {c, page->doc, {0}, 0, NULL, {1, 0, 0, 1, 0, 0}};
     struct pstate g = {0};
     g.fcs = g.scs = pcs_new(&d.arena, K_GRAY, 1);
     g.fa = g.sa = 1;
+    g.text.th = 1;
     size_t n;
     struct CGPDFStream **s = pdf_page_contents(page, &n);
     pdfobj *r = pdf_page_attr(page, "Resources");
@@ -735,6 +798,7 @@ PCG_EXPORT void PCG(CGContextDrawPDFPage)(pcg_context_ref c, struct CGPDFPage *p
     if (s) run(&d, s, n, r && r->type == PDF_DICT ? &r->u.dict : NULL, g);
     PCG(CGContextRestoreGState)(c);
     free(s);
+    pdf_font_free(d.fonts);
     pdf_arena_free(&d.arena);
 }
 /* deprecated: the box of the page is scaled into the rectangle */

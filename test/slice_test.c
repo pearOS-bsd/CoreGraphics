@@ -1562,6 +1562,7 @@ static void objs(void) {
 #include "pdf.inc"
 #include "pattern.inc"
 #include "spaces.inc"
+#include "text.inc"
 
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
@@ -1611,6 +1612,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "pdfwrite")) pdfwrite();
     if (all || !strcmp(which, "patterns")) patterns();
     if (all || !strcmp(which, "spaces")) spaces();
+    if (all || !strcmp(which, "text")) text();
     if (!strcmp(which, "events")) events(); /* not in "all": the CI runs it on its own, a crash there must not lose the rest */
 #ifdef PCG_APPLE_TEST
     unsigned long *calls = dlsym(RTLD_DEFAULT, "pcg_calls");
