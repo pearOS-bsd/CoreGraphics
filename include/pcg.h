@@ -74,5 +74,18 @@ typedef void (*pcg_pdf_opfn)(struct CGPDFScanner *scanner, void *info);
 typedef struct pcg_pattern *pcg_pattern_ref;
 typedef struct { unsigned version; void (*drawPattern)(void *info, struct pcg_context *c); void (*releaseInfo)(void *info); } pcg_pattern_callbacks;
 typedef struct pcg_font *pcg_font_ref;
+/* CGAffineTransformComponents and CGPSConverterCallbacks */
+typedef struct { pcg_size scale; pcg_float horizontalShear, rotation; pcg_vector translation; } pcg_components;
+typedef struct {
+    unsigned version;
+    void (*beginDocument)(void *info);
+    void (*endDocument)(void *info, bool success);
+    void (*beginPage)(void *info, size_t page, pcg_cf dict);
+    void (*endPage)(void *info, size_t page, pcg_cf dict);
+    void (*noteProgress)(void *info);
+    void (*noteMessage)(void *info, pcg_cf message);
+    void (*releaseInfo)(void *info);
+} pcg_ps_callbacks;
+struct pcg_psconverter;
 #include "pcg_decls.h"
 #endif

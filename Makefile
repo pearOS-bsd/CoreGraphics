@@ -2,12 +2,13 @@
 CC ?= cc
 CXX ?= c++
 CFLAGS ?= -O1 -g -std=gnu11 -Wall -Wextra
-SRC = src/CGGeometry.c src/CGAffineTransform.c src/CGColorSpace.c src/CGColor.c src/CGPath.c src/CGBitmapContext.c src/CGImage.c src/CGGradient.c src/CGEvent.c src/CGFunction.c src/CGShading.c src/CGPathStroke.c src/CGColorConvert.c src/CGMisc.c src/CGColorExtra.c src/CGProviderExtra.c src/CGPDFFilter.c src/CGPDFParse.c src/CGPDFDocument.c src/CGPDFScanner.c src/CGPDFDraw.c src/CGPDFContext.c src/CGPattern.c src/CGColorProfile.c src/CGFont.c src/CGText.c src/CGPDFText.c src/pcg_obj.c
+SRC = src/CGGeometry.c src/CGAffineTransform.c src/CGColorSpace.c src/CGColor.c src/CGPath.c src/CGBitmapContext.c src/CGImage.c src/CGGradient.c src/CGEvent.c src/CGFunction.c src/CGShading.c src/CGPathStroke.c src/CGColorConvert.c src/CGMisc.c src/CGColorExtra.c src/CGProviderExtra.c src/CGPDFFilter.c src/CGPDFParse.c src/CGPDFDocument.c src/CGPDFScanner.c src/CGPDFDraw.c src/CGPDFContext.c src/CGPattern.c src/CGColorProfile.c src/CGFont.c src/CGText.c src/CGPDFText.c src/CGExtra.c src/pcg_obj.c
 OBJS = $(patsubst src/%.c,$(OUT)/%.o,$(SRC))
 # on a Mac (or any system with CoreFoundation) the objects are real CF objects
 ifeq ($(shell uname),Darwin)
 CFLAGS += -DPCG_USE_CF -DPCG_HAVE_CF
 CFLIBS = -framework CoreFoundation
+TESTLIBS = -framework ColorSync
 endif
 CFLIBS += -lz
 OUT = build
@@ -40,13 +41,13 @@ decls:
 	python3 tools/gen-decls.py
 
 # the test program linked against ours (real names; any OS)
-$(OUT)/test_ours: $(OUT)/libpearCG.a test/slice_test.c test/more.inc test/pdf.inc test/pattern.inc test/spaces.inc test/text.inc test/cfhelp.c test/api.h
-	$(CC) $(CFLAGS) -D_GNU_SOURCE -Iinclude -Itest test/slice_test.c test/cfhelp.c $(OUT)/libpearCG.a $(CFLIBS) $(HBLIBS) -o $@
+$(OUT)/test_ours: $(OUT)/libpearCG.a test/slice_test.c test/more.inc test/pdf.inc test/pattern.inc test/spaces.inc test/text.inc test/extras.inc test/cfhelp.c test/api.h
+	$(CC) $(CFLAGS) -D_GNU_SOURCE -Iinclude -Itest test/slice_test.c test/cfhelp.c $(OUT)/libpearCG.a $(CFLIBS) $(TESTLIBS) $(HBLIBS) -o $@
 
 # macOS only: the same source against Apple's CoreGraphics
-$(OUT)/test_apple: test/slice_test.c test/more.inc test/pdf.inc test/pattern.inc test/spaces.inc test/text.inc test/cfhelp.c test/api.h
+$(OUT)/test_apple: test/slice_test.c test/more.inc test/pdf.inc test/pattern.inc test/spaces.inc test/text.inc test/extras.inc test/cfhelp.c test/api.h
 	mkdir -p $(OUT)
-	$(CC) -O1 -std=gnu11 -DPCG_APPLE_TEST -Itest test/slice_test.c test/cfhelp.c -framework CoreGraphics -framework CoreFoundation -lz -o $@
+	$(CC) -O1 -std=gnu11 -DPCG_APPLE_TEST -Itest test/slice_test.c test/cfhelp.c -framework CoreGraphics -framework CoreFoundation $(TESTLIBS) -lz -o $@
 
 # macOS only: ours as an interposer over Apple's CoreGraphics
 $(OUT)/libpearCG_interpose.dylib: $(SRC) $(OUT)/harfbuzz.o include/pcg.h include/pcg_decls.h tools/gen-interpose.py

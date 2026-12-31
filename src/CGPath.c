@@ -326,11 +326,19 @@ static int wind_seg(pcg_point a, pcg_point b, pcg_point q) {
     else if (b.y <= q.y && (b.x - a.x) * (q.y - a.y) - (q.x - a.x) * (b.y - a.y) < 0) return -1;
     return 0;
 }
+/* measured: a point on the outline is inside, whatever the fill rule */
+static bool on_seg(pcg_point a, pcg_point b, pcg_point q) {
+    double dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+    double t = len > 0 ? ((q.x - a.x) * dx + (q.y - a.y) * dy) / len : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    double ex = a.x + t * dx - q.x, ey = a.y + t * dy - q.y;
+    return ex * ex + ey * ey < 1e-18;
+}
 PCG_EXPORT bool PCG(CGPathContainsPoint)(pcg_path_ref p, const pcg_affine *m, pcg_point pt, bool eo) {
     PCG_CALL();
     if (m) pt = PCG(CGPointApplyAffineTransform)(pt, PCG(CGAffineTransformInvert)(*m));
-    int w = 0, crossings = 0; pcg_point cur = {0, 0}, st = {0, 0}; bool open = false;
-#define SEG(A, B) do { int s_ = wind_seg((A), (B), pt); w += s_; crossings += s_ != 0; } while (0)
+    int w = 0, crossings = 0; pcg_point cur = {0, 0}, st = {0, 0}; bool open = false, on = false;
+#define SEG(A, B) do { int s_ = wind_seg((A), (B), pt); w += s_; crossings += s_ != 0; on |= on_seg((A), (B), pt); } while (0)
     for (int i = 0, k = 0; i < p->n; i++) {
         switch (p->type[i]) {
         case EL_MOVE: if (open) SEG(cur, st); cur = st = p->pt[k++]; open = true; break;
@@ -347,7 +355,7 @@ PCG_EXPORT bool PCG(CGPathContainsPoint)(pcg_path_ref p, const pcg_affine *m, pc
     }
     if (open && !(p->n && p->type[p->n - 1] == EL_CLOSE)) SEG(cur, st);
 #undef SEG
-    return eo ? (crossings & 1) != 0 : w != 0;
+    return on || (eo ? (crossings & 1) != 0 : w != 0);
 }
 PCG_EXPORT bool PCG(CGPathIsRect)(pcg_path_ref p, pcg_rect *rect) {
     PCG_CALL();
