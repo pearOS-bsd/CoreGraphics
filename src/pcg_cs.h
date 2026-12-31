@@ -8,10 +8,13 @@ struct pcg_colorspace { PCG_OBJ_HEAD int model; int ncomp; const char *name; boo
     pcg_colorspace_ref under; /* indexed: the table's space; pattern: the space a stencil is coloured in */
     uint8_t *table; size_t ntable; /* indexed: ntable entries of under->ncomp bytes */
     struct pcg_profile *prof; /* NULL for the named spaces */ };
-struct pcg_color { PCG_OBJ_HEAD pcg_colorspace_ref cs; int ncomp; pcg_float comp[6]; /* components, alpha last */ struct pcg_pattern *pattern; };
+struct pcg_color { PCG_OBJ_HEAD pcg_colorspace_ref cs; int ncomp; pcg_float comp[6]; /* components, alpha last */ struct pcg_pattern *pattern; float headroom; bool has_headroom; };
 struct pcg_gradient { PCG_OBJ_HEAD pcg_colorspace_ref cs; int ncomp; size_t n; pcg_float *loc; pcg_float *comp; /* n stops of ncomp+1 components */ };
 pcg_colorspace_ref pcg_cs_named(const char *name);
 void pcg_cs_class(void);
+/* content headroom (HDR) of a space: 0 standard range (1.0), 1 extended range (0 = unknown), 2 PQ or HLG (1000/203) */
+int pcg_cs_headroom_class(pcg_colorspace_ref cs);
+float pcg_cs_default_headroom(pcg_colorspace_ref cs);
 pcg_colorspace_ref pcg_cs_new(int model, int ncomp, const char *name, int flags);
 /* the matrix and curves of a space, built in or from data; false when it has none */
 bool pcg_cs_describe(pcg_colorspace_ref cs, struct pcg_profile *out);

@@ -71,7 +71,10 @@ static int res_add(struct res *r, int obj) {
 struct gs_entry { double ca, CA; int bm; int obj; };
 /* a font in use: written at the end, with the glyphs that were shown */
 struct pdf_font { struct pcg_font *font; int obj; uint8_t *used; };
+/* a structure element of a tagged document */
+struct tag { int type, parent, mcid, page, kids; char *attrs; };
 struct pdfw {
+    struct tag *tags; size_t ntags, captags; int cur_tag, mcid; /* cur_tag: index + 1 of the open element */
     struct pcg_data_consumer *out;
     size_t written;
     size_t *off; int nobj, capobj;
@@ -226,6 +229,8 @@ static void end_page(struct pcg_context *c) {
     struct pdfw *w = c->pdf;
     if (!w->open) return;
     while (w->depth > 0) { s_add(&w->content, "Q\n", 2); w->depth--; }
+    for (int t = w->cur_tag; t; t = w->tags[t - 1].parent) s_add(&w->content, "EMC\n", 4); /* open tags end with the page */
+    w->cur_tag = 0;
     if (!w->pageobj) w->pageobj = new_obj(w);
     int content = new_obj(w), page = w->pageobj;
     w->pageobj = 0;
@@ -261,6 +266,58 @@ static void end_page(struct pcg_context *c) {
     w->open = false;
     for (int i = 0; i < 5; i++) w->has_box[i] = false;
 }
+/* ---- structure tree (tagged PDF), laid out as macOS writes it: StructTreeRoot, an implicit Document, the tags ---- */
+static const struct { int type; const char *name; } tag_names[] = {
+    {100, "Document"}, {101, "Part"}, {102, "Art"}, {103, "Sect"}, {104, "Div"}, {105, "BlockQuote"}, {106, "Caption"}, {107, "TOC"},
+    {108, "TOCI"}, {109, "Index"}, {110, "NonStruct"}, {111, "Private"}, {200, "P"}, {201, "H"}, {202, "H1"}, {203, "H2"}, {204, "H3"},
+    {205, "H4"}, {206, "H5"}, {207, "H6"}, {300, "L"}, {301, "LI"}, {302, "Lbl"}, {303, "LBody"}, {400, "Table"}, {401, "TR"},
+    {402, "TH"}, {403, "TD"}, {404, "THead"}, {405, "TBody"}, {406, "TFoot"}, {500, "Span"}, {501, "Quote"}, {502, "Note"},
+    {503, "Reference"}, {504, "BibEntry"}, {505, "Code"}, {506, "Link"}, {507, "Annot"}, {600, "Ruby"}, {601, "RB"}, {602, "RT"},
+    {603, "RP"}, {604, "Warichu"}, {605, "WT"}, {606, "WP"}, {700, "Figure"}, {701, "Formula"}, {702, "Form"}, {800, "OBJR"}};
+PCG_EXPORT const char *PCG(CGPDFTagTypeGetName)(int type) {
+    PCG_CALL();
+    static char slashed[8][16];
+    static unsigned next;
+    for (size_t i = 0; i < sizeof tag_names / sizeof *tag_names; i++)
+        if (tag_names[i].type == type) { /* the answer carries the slash of a PDF name */
+            char *b = slashed[next++ % 8];
+            snprintf(b, sizeof slashed[0], "/%s", tag_names[i].name);
+            return b;
+        }
+    return NULL;
+}
+static int write_tags(struct pdfw *w) {
+    int root = new_obj(w), doc = new_obj(w);
+    int *obj = malloc(w->ntags * sizeof *obj);
+    if (!obj) return 0;
+    for (size_t i = 0; i < w->ntags; i++) obj[i] = new_obj(w);
+    struct str d = {0};
+    s_fmt(&d, "<< /Type /StructTreeRoot /K %d 0 R >>", doc);
+    obj_text(w, root, d.d);
+    d.n = 0;
+    s_fmt(&d, "<< /Type /StructElem /S /Document /P %d 0 R /K [", root);
+    for (size_t i = 0; i < w->ntags; i++) if (!w->tags[i].parent) s_fmt(&d, " %d 0 R", obj[i]);
+    s_add(&d, " ] >>", 5);
+    obj_text(w, doc, d.d);
+    for (size_t i = 0; i < w->ntags; i++) {
+        struct tag *t = &w->tags[i];
+        const char *name = "P";
+        for (size_t k = 0; k < sizeof tag_names / sizeof *tag_names; k++) if (tag_names[k].type == t->type) name = tag_names[k].name;
+        d.n = 0;
+        s_fmt(&d, "<< /Type /StructElem /S /%s /P %d 0 R", name, t->parent ? obj[t->parent - 1] : doc);
+        if (t->attrs) s_add(&d, t->attrs, strlen(t->attrs));
+        if (t->kids) {
+            s_add(&d, " /K [", 5);
+            for (size_t j = i + 1; j < w->ntags; j++) if (w->tags[j].parent == (int)i + 1) s_fmt(&d, " %d 0 R", obj[j]);
+            s_add(&d, " ]", 2);
+        } else s_fmt(&d, " /Pg %d 0 R /K %d", t->page, t->mcid);
+        s_add(&d, " >>", 3);
+        obj_text(w, obj[i], d.d);
+    }
+    free(d.d); free(obj);
+    return root;
+}
+
 static void close_file(struct pcg_context *c) {
     struct pdfw *w = c->pdf;
     if (w->closed) return;
@@ -272,8 +329,10 @@ static void close_file(struct pcg_context *c) {
     for (size_t i = 0; i < w->npages; i++) s_fmt(&d, "%d 0 R ", w->pages[i]);
     s_fmt(&d, "] /Count %zu >>", w->npages);
     obj_text(w, 2, d.d);
+    int tree = w->ntags ? write_tags(w) : 0;
     d.n = 0;
     s_add(&d, "<< /Type /Catalog /Pages 2 0 R", 30);
+    if (tree) s_fmt(&d, " /MarkInfo << /Marked true >> /StructTreeRoot %d 0 R", tree);
     if (w->dests.n) { s_add(&d, " /Dests <<", 10); s_add(&d, w->dests.d, w->dests.n); s_add(&d, " >>", 3); }
     s_add(&d, " >>", 3);
     obj_text(w, 1, d.d);
@@ -305,6 +364,8 @@ void pdfw_free(struct pcg_context *c) {
     struct pdfw *w = c->pdf;
     close_file(c);
     free(w->off); free(w->pages); free(w->content.d); free(w->annots.d); free(w->images.v); free(w->shadings.v); free(w->states.v);
+    for (size_t i = 0; i < w->ntags; i++) free(w->tags[i].attrs);
+    free(w->tags);
     for (size_t i = 0; i < w->nfonts; i++) { PCG(CGFontRelease)(w->fonts[i].font); free(w->fonts[i].used); }
     free(w->fonts); free(w->fontres.v);
     free(w->gs); free(w->info.d); free(w->dests.d); free(w);
@@ -542,6 +603,10 @@ void pdfw_gradient(struct pcg_context *c, pcg_gradient_ref gr, pcg_point p0, pcg
 BOXKEY(kCGPDFContextMediaBox, "MediaBox") BOXKEY(kCGPDFContextCropBox, "CropBox") BOXKEY(kCGPDFContextBleedBox, "BleedBox")
 BOXKEY(kCGPDFContextTrimBox, "TrimBox") BOXKEY(kCGPDFContextArtBox, "ArtBox")
 KEY(kCGPDFContextTitle) KEY(kCGPDFContextAuthor) KEY(kCGPDFContextSubject) KEY(kCGPDFContextKeywords) KEY(kCGPDFContextCreator)
+BOXKEY(kCGPDFTagPropertyActualText, "CGPDFTagPropertyActualText")
+BOXKEY(kCGPDFTagPropertyAlternativeText, "CGPDFTagPropertyAlternativeText")
+BOXKEY(kCGPDFTagPropertyTitleText, "CGPDFTagPropertyTitleText")
+BOXKEY(kCGPDFTagPropertyLanguageText, "CGPDFTagPropertyLanguageText")
 KEY(kCGPDFContextOwnerPassword) KEY(kCGPDFContextUserPassword) KEY(kCGPDFContextAllowsPrinting) KEY(kCGPDFContextAllowsCopying)
 #ifdef PCG_USE_CF
 /* a text string: ASCII as it is, anything else as UTF-16 with its mark */
@@ -637,6 +702,43 @@ PCG_EXPORT void PCG(CGPDFContextBeginPage)(pcg_context_ref c, pcg_cf page_info) 
 #else
     (void)page_info;
 #endif
+}
+PCG_EXPORT void PCG(CGPDFContextBeginTag)(pcg_context_ref c, int type, pcg_cf properties) {
+    PCG_CALL();
+    if (!c || !c->pdf || !recording(c)) return;
+    struct pdfw *w = c->pdf;
+    if (w->ntags == w->captags) {
+        size_t n = w->captags ? w->captags * 2 : 16;
+        struct tag *m = realloc(w->tags, n * sizeof *m);
+        if (!m) return;
+        w->tags = m; w->captags = n;
+    }
+    if (!w->pageobj) w->pageobj = new_obj(w);
+    struct tag t = {type, w->cur_tag, ++w->mcid, w->pageobj, 0, NULL};
+#ifdef PCG_USE_CF
+    static const struct { const CFStringRef *key; const char *name; } k[] = {{&PCG(kCGPDFTagPropertyLanguageText), "Lang"},
+        {&PCG(kCGPDFTagPropertyAlternativeText), "Alt"}, {&PCG(kCGPDFTagPropertyActualText), "ActualText"}, {&PCG(kCGPDFTagPropertyTitleText), "T"}};
+    struct str a = {0};
+    for (size_t i = 0; properties && i < sizeof k / sizeof *k; i++) {
+        CFTypeRef v = CFDictionaryGetValue(properties, *k[i].key);
+        if (!v || CFGetTypeID(v) != CFStringGetTypeID()) continue;
+        s_fmt(&a, " /%s ", k[i].name);
+        text(&a, v);
+    }
+    if (a.n) { s_add(&a, "", 1); t.attrs = a.d; } else free(a.d);
+#else
+    (void)properties;
+#endif
+    if (w->cur_tag) w->tags[w->cur_tag - 1].kids++;
+    w->tags[w->ntags++] = t;
+    w->cur_tag = (int)w->ntags;
+    s_fmt(&w->content, "/P << /MCID %d >> BDC\n", t.mcid);
+}
+PCG_EXPORT void PCG(CGPDFContextEndTag)(pcg_context_ref c) {
+    PCG_CALL();
+    if (!c || !c->pdf || !recording(c) || !c->pdf->cur_tag) return;
+    s_add(&c->pdf->content, "EMC\n", 4);
+    c->pdf->cur_tag = c->pdf->tags[c->pdf->cur_tag - 1].parent;
 }
 PCG_EXPORT void PCG(CGPDFContextEndPage)(pcg_context_ref c) { PCG_CALL(); if (c && c->pdf && !c->pdf->closed) end_page(c); }
 PCG_EXPORT void PCG(CGPDFContextClose)(pcg_context_ref c) { PCG_CALL(); if (c && c->pdf) close_file(c); }

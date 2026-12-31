@@ -73,7 +73,7 @@ size_t pcg_provider_size(pcg_provider_ref p) { pcg_provider_bytes(p); return p->
 
 static void img_fin(void *o) {
     struct pcg_image *i = o;
-    pcg_obj_release(i->cs); pcg_obj_release(i->prov); pcg_obj_release(i->clip); free(i->decode);
+    pcg_obj_release(i->cs); pcg_obj_release(i->prov); pcg_obj_release(i->clip); free(i->decode); free(i->keys);
 }
 static void img_init(void) { pcg_obj_class(PCG_CLS_IMAGE, "CGImage", img_fin, NULL); }
 
@@ -133,6 +133,8 @@ PCG_EXPORT pcg_image_ref PCG(CGImageCreateWithImageInRect)(pcg_image_ref src, pc
     i->w = (size_t)x.size.width; i->h = (size_t)x.size.height; i->bpc = src->bpc; i->bpp = src->bpp; i->bpr = src->bpr;
     i->info = src->info; i->interpolate = src->interpolate; i->intent = src->intent; i->mask = src->mask;
     i->cs = pcg_obj_retain(src->cs); i->prov = pcg_obj_retain(src->prov); i->clip = pcg_obj_retain(src->clip);
+    i->headroom = src->headroom; i->has_headroom = src->has_headroom;
+    if (src->keys) { size_t n = (size_t)src->cs->ncomp * 2; i->keys = malloc(n * sizeof(pcg_float)); memcpy(i->keys, src->keys, n * sizeof(pcg_float)); }
     i->off = src->off + (size_t)x.origin.y * src->bpr + (size_t)x.origin.x * (src->bpp / 8);
     if (src->decode) { size_t n = (size_t)src->cs->ncomp * 2; i->decode = malloc(n * sizeof(pcg_float)); memcpy(i->decode, src->decode, n * sizeof(pcg_float)); }
     return i;

@@ -46,6 +46,7 @@ struct pcg_context {
     struct pdfw *pdf;          /* a PDF context records the drawing instead of painting it */
     int tiling;                /* pattern cells being drawn */
     pcg_affine tm; bool tmset; /* the text matrix, identity until set */
+    float edr; bool has_edr;   /* CGContextSetEDRTargetHeadroom */
 };
 
 void pcg_ctx_class(void);

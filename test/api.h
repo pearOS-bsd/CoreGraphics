@@ -39,4 +39,6 @@ enum { kCGRenderingIntentDefault = 0 };
 typedef pcg_font_ref CGFontRef;
 enum { kCGTextFill, kCGTextStroke, kCGTextFillStroke, kCGTextInvisible, kCGTextFillClip, kCGTextStrokeClip, kCGTextFillStrokeClip, kCGTextClip };
 typedef pcg_shading_ref CGShadingRef; typedef pcg_layer_ref CGLayerRef; typedef pcg_direct_callbacks CGDataProviderDirectCallbacks; typedef pcg_sequential_callbacks CGDataProviderSequentialCallbacks;
+typedef pcg_components CGAffineTransformComponents; typedef int CGPDFTagType, CGPathDrawingMode; enum { kCGInterpolationNone = 1 };
+typedef struct pcg_psconverter *CGPSConverterRef; typedef pcg_ps_callbacks CGPSConverterCallbacks;
 #endif

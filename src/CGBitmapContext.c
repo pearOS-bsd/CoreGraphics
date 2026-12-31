@@ -379,7 +379,7 @@ PCG_EXPORT void PCG(CGContextClearRect)(pcg_context_ref c, pcg_rect r) {
 
 /* a colour of a calibrated space is matched to the destination, which behaves as sRGB (measured) */
 static const struct pcg_color *matched(const struct pcg_color *k, struct pcg_color *tmp) {
-    if (!k || k->cs->device || k->cs->model == PCG_CS_CMYK) return k;
+    if (!k || (k->cs->device && k->cs->model != PCG_CS_CMYK)) return k;
     tmp->cs = pcg_cs_named("kCGColorSpaceDeviceRGB");
     pcg_convert(k->cs, k->comp, tmp->cs, tmp->comp);
     return tmp;
@@ -1107,6 +1107,7 @@ PCG_EXPORT pcg_image_ref PCG(CGBitmapContextCreateImage)(pcg_context_ref c) {
     pcg_provider_ref p = PCG(CGDataProviderCreateWithData)(NULL, copy, n, free_copy);
     pcg_image_ref i = PCG(CGImageCreate)(c->w, c->h, 8, c->bpp * 8, c->bpr, c->cs, c->info, p, NULL, true, 0);
     PCG(CGDataProviderRelease)(p);
+    if (i && c->has_edr) { ((struct pcg_image *)i)->headroom = c->edr; ((struct pcg_image *)i)->has_headroom = true; }
     return i;
 }
 
@@ -1131,6 +1132,11 @@ static void img_px(const struct pcg_image *im, size_t x, size_t y, unsigned out[
     const uint8_t *p = pcg_provider_bytes(im->prov) + im->off + y * im->bpr + x * (im->bpp / 8);
     unsigned a = 255, r, g, b;
     unsigned ai = im->info & 0x1F;
+    if (im->keys) { /* masking colours: a pixel whose every raw component is inside its range is not painted */
+        int skip = ai == 4 || ai == 6 ? 1 : 0, k = 0;
+        while (k < im->cs->ncomp && p[skip + k] >= im->keys[2 * k] && p[skip + k] <= im->keys[2 * k + 1]) k++;
+        if (k == im->cs->ncomp) { out[0] = out[1] = out[2] = out[3] = 0; return; }
+    }
     if (im->cs->model == PCG_CS_GRAY) {
         r = g = b = p[0];
         if (ai == 1 || ai == 3) a = p[1]; else if (ai == 2 || ai == 4) { a = p[0]; r = g = b = p[1]; }
