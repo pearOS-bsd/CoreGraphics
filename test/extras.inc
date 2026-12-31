@@ -2,6 +2,8 @@
  * converter, tagged PDF.  Included by slice_test.c.  BSD-2-Clause. */
 static void hr(const char *t, int ok, double v) { printf("%s %d %a\n", t, ok, v); }
 static void headroom(void) {
+/* the content headroom calls came with macOS 26: an older SDK runs nothing here, in any of the three builds */
+#if !defined(__APPLE__) || __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
     static const char *const sp[] = {"kCGColorSpaceSRGB", "kCGColorSpaceExtendedSRGB", "kCGColorSpaceExtendedLinearSRGB", "kCGColorSpaceITUR_2100_PQ",
         "kCGColorSpaceITUR_2100_HLG", "kCGColorSpaceDisplayP3_PQ", "kCGColorSpaceExtendedDisplayP3", "kCGColorSpaceLinearSRGB", "kCGColorSpaceExtendedGray"};
     static const float hs[] = {-1, 0, 0.5f, 1, 2, 4, 100};
@@ -39,6 +41,7 @@ static void headroom(void) {
     pd("hr.ctx.get", CGContextGetEDRTargetHeadroom(c));
     for (int i = 0; i < 7; i++) { snprintf(t, sizeof t, "hr.ctx.set%g", hs[i]); hr(t, CGContextSetEDRTargetHeadroom(c, hs[i]), CGContextGetEDRTargetHeadroom(c)); }
     CGContextRelease(c);
+#endif
 }
 static void queries(void) {
     static unsigned char px[64];
