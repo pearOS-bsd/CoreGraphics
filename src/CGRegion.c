@@ -218,7 +218,7 @@ PCG_EXPORT pcg_region_ref PCG(CGRegionRetain)(pcg_region_ref r) { PCG_CALL(); re
 PCG_EXPORT void PCG(CGRegionRelease)(pcg_region_ref r) { PCG_CALL(); pcg_obj_release(r); }
 PCG_EXPORT unsigned long PCG(CGRegionGetTypeID)(void) { PCG_CALL(); reg_init(); return pcg_obj_typeid(PCG_CLS_REGION); }
 PCG_EXPORT pcg_region_ref PCG(CGRegionCreateCopy)(pcg_region_ref r) { PCG_CALL(); return r ? from_bytes(r->s, r->n * 4) : NULL; }
-PCG_EXPORT bool PCG(CGRegionIsValid)(pcg_region_ref r) { PCG_CALL(); return r && valid(r->s, r->n); }
+PCG_EXPORT bool PCG(CGRegionIsValid)(pcg_region_ref r) { PCG_CALL(); return !r || valid(r->s, r->n); }
 PCG_EXPORT bool PCG(CGRegionIsEmpty)(pcg_region_ref r) { PCG_CALL(); return empty(r); }
 /* also answers the rectangle itself when asked for (an empty region: zero) */
 PCG_EXPORT bool PCG(CGRegionIsRect)(pcg_region_ref r, pcg_rect *rect) {

@@ -35,7 +35,7 @@ PCG_EXPORT pcg_provider_ref PCG(CGDataProviderCreateWithCFData)(pcg_cf d0) {
     return p;
 }
 PCG_EXPORT pcg_cf PCG(CGDataProviderCopyData)(pcg_provider_ref p) {
-    PCG_CALL();
+    PCG_CALL(); if (!p) return 0;
     const uint8_t *d = pcg_provider_bytes(p);
     return CFDataCreate(NULL, d, (CFIndex)p->size);
 }
@@ -108,19 +108,19 @@ PCG_EXPORT pcg_image_ref PCG(CGImageCreate)(size_t w, size_t h, size_t bpc, size
 PCG_EXPORT pcg_image_ref PCG(CGImageRetain)(pcg_image_ref i) { PCG_CALL(); return pcg_obj_retain(i); }
 PCG_EXPORT void PCG(CGImageRelease)(pcg_image_ref i) { PCG_CALL(); pcg_obj_release(i); }
 PCG_EXPORT unsigned long PCG(CGImageGetTypeID)(void) { PCG_CALL(); img_init(); return pcg_obj_typeid(PCG_CLS_IMAGE); }
-PCG_EXPORT size_t PCG(CGImageGetWidth)(pcg_image_ref i) { PCG_CALL(); return i->w; }
-PCG_EXPORT size_t PCG(CGImageGetHeight)(pcg_image_ref i) { PCG_CALL(); return i->h; }
-PCG_EXPORT size_t PCG(CGImageGetBitsPerComponent)(pcg_image_ref i) { PCG_CALL(); return i->bpc; }
-PCG_EXPORT size_t PCG(CGImageGetBitsPerPixel)(pcg_image_ref i) { PCG_CALL(); return i->bpp; }
-PCG_EXPORT size_t PCG(CGImageGetBytesPerRow)(pcg_image_ref i) { PCG_CALL(); return i->bpr; }
-PCG_EXPORT pcg_colorspace_ref PCG(CGImageGetColorSpace)(pcg_image_ref i) { PCG_CALL(); return i->cs; }
-PCG_EXPORT pcg_bitmap_info PCG(CGImageGetBitmapInfo)(pcg_image_ref i) { PCG_CALL(); return i->info; }
-PCG_EXPORT unsigned PCG(CGImageGetAlphaInfo)(pcg_image_ref i) { PCG_CALL(); return i->info & 0x1F; }
-PCG_EXPORT pcg_provider_ref PCG(CGImageGetDataProvider)(pcg_image_ref i) { PCG_CALL(); return i->prov; }
-PCG_EXPORT const pcg_float *PCG(CGImageGetDecode)(pcg_image_ref i) { PCG_CALL(); return i->decode; }
-PCG_EXPORT bool PCG(CGImageGetShouldInterpolate)(pcg_image_ref i) { PCG_CALL(); return i->interpolate; }
-PCG_EXPORT int PCG(CGImageGetRenderingIntent)(pcg_image_ref i) { PCG_CALL(); return i->intent; }
-PCG_EXPORT bool PCG(CGImageIsMask)(pcg_image_ref i) { PCG_CALL(); return i->mask; }
+PCG_EXPORT size_t PCG(CGImageGetWidth)(pcg_image_ref i) { PCG_CALL(); if (!i) return 0; return i->w; }
+PCG_EXPORT size_t PCG(CGImageGetHeight)(pcg_image_ref i) { PCG_CALL(); if (!i) return 0; return i->h; }
+PCG_EXPORT size_t PCG(CGImageGetBitsPerComponent)(pcg_image_ref i) { PCG_CALL(); if (!i) return 0; return i->bpc; }
+PCG_EXPORT size_t PCG(CGImageGetBitsPerPixel)(pcg_image_ref i) { PCG_CALL(); if (!i) return 0; return i->bpp; }
+PCG_EXPORT size_t PCG(CGImageGetBytesPerRow)(pcg_image_ref i) { PCG_CALL(); if (!i) return 0; return i->bpr; }
+PCG_EXPORT pcg_colorspace_ref PCG(CGImageGetColorSpace)(pcg_image_ref i) { PCG_CALL(); if (!i) return 0; return i->cs; }
+PCG_EXPORT pcg_bitmap_info PCG(CGImageGetBitmapInfo)(pcg_image_ref i) { PCG_CALL(); if (!i) return 0; return i->info; }
+PCG_EXPORT unsigned PCG(CGImageGetAlphaInfo)(pcg_image_ref i) { PCG_CALL(); if (!i) return 0; return i->info & 0x1F; }
+PCG_EXPORT pcg_provider_ref PCG(CGImageGetDataProvider)(pcg_image_ref i) { PCG_CALL(); if (!i) return 0; return i->prov; }
+PCG_EXPORT const pcg_float *PCG(CGImageGetDecode)(pcg_image_ref i) { PCG_CALL(); if (!i) return 0; return i->decode; }
+PCG_EXPORT bool PCG(CGImageGetShouldInterpolate)(pcg_image_ref i) { PCG_CALL(); if (!i) return 0; return i->interpolate; }
+PCG_EXPORT int PCG(CGImageGetRenderingIntent)(pcg_image_ref i) { PCG_CALL(); if (!i) return 0; return i->intent; }
+PCG_EXPORT bool PCG(CGImageIsMask)(pcg_image_ref i) { PCG_CALL(); if (!i) return 0; return i->mask; }
 
 PCG_EXPORT pcg_image_ref PCG(CGImageCreateWithImageInRect)(pcg_image_ref src, pcg_rect r) {
     PCG_CALL(); img_init();

@@ -56,12 +56,12 @@ PCG_EXPORT pcg_context_ref PCG(CGBitmapContextCreate)(void *data, size_t width, 
 PCG_EXPORT pcg_context_ref PCG(CGContextRetain)(pcg_context_ref c) { PCG_CALL(); return pcg_obj_retain(c); }
 PCG_EXPORT void PCG(CGContextRelease)(pcg_context_ref c) { PCG_CALL(); pcg_obj_release(c); }
 PCG_EXPORT unsigned long PCG(CGContextGetTypeID)(void) { PCG_CALL(); ctx_init(); return pcg_obj_typeid(PCG_CLS_CONTEXT); }
-PCG_EXPORT void *PCG(CGBitmapContextGetData)(pcg_context_ref c) { PCG_CALL(); return c->data; }
-PCG_EXPORT size_t PCG(CGBitmapContextGetWidth)(pcg_context_ref c) { PCG_CALL(); return c->w; }
-PCG_EXPORT size_t PCG(CGBitmapContextGetHeight)(pcg_context_ref c) { PCG_CALL(); return c->h; }
-PCG_EXPORT size_t PCG(CGBitmapContextGetBytesPerRow)(pcg_context_ref c) { PCG_CALL(); return c->bpr; }
-PCG_EXPORT size_t PCG(CGBitmapContextGetBitsPerComponent)(pcg_context_ref c) { PCG_CALL(); (void)c; return 8; }
-PCG_EXPORT size_t PCG(CGBitmapContextGetBitsPerPixel)(pcg_context_ref c) { PCG_CALL(); return c->bpp * 8; }
+PCG_EXPORT void *PCG(CGBitmapContextGetData)(pcg_context_ref c) { PCG_CALL(); if (!c) return 0; return c->data; }
+PCG_EXPORT size_t PCG(CGBitmapContextGetWidth)(pcg_context_ref c) { PCG_CALL(); if (!c) return 0; return c->w; }
+PCG_EXPORT size_t PCG(CGBitmapContextGetHeight)(pcg_context_ref c) { PCG_CALL(); if (!c) return 0; return c->h; }
+PCG_EXPORT size_t PCG(CGBitmapContextGetBytesPerRow)(pcg_context_ref c) { PCG_CALL(); if (!c) return 0; return c->bpr; }
+PCG_EXPORT size_t PCG(CGBitmapContextGetBitsPerComponent)(pcg_context_ref c) { PCG_CALL(); if (!c) return 0; (void)c; return 8; }
+PCG_EXPORT size_t PCG(CGBitmapContextGetBitsPerPixel)(pcg_context_ref c) { PCG_CALL(); if (!c) return 0; return c->bpp * 8; }
 
 /* ---- graphics state ---- */
 PCG_EXPORT void PCG(CGContextSaveGState)(pcg_context_ref c) {
@@ -91,7 +91,7 @@ PCG_EXPORT pcg_affine PCG(CGContextGetCTM)(pcg_context_ref c) {
 }
 PCG_EXPORT void PCG(CGContextSetAlpha)(pcg_context_ref c, pcg_float a) { PCG_CALL(); c->gs->alpha = a < 0 ? 0 : a > 1 ? 1 : a; }
 PCG_EXPORT void PCG(CGContextSetInterpolationQuality)(pcg_context_ref c, int q) { PCG_CALL(); c->gs->iq = q; }
-PCG_EXPORT int PCG(CGContextGetInterpolationQuality)(pcg_context_ref c) { PCG_CALL(); return c->gs->iq; }
+PCG_EXPORT int PCG(CGContextGetInterpolationQuality)(pcg_context_ref c) { PCG_CALL(); if (!c) return 0; return c->gs->iq; }
 PCG_EXPORT void PCG(CGContextSetBlendMode)(pcg_context_ref c, int m) { PCG_CALL(); if (c && m >= 0 && m <= 27) c->gs->blend = m; }
 struct tlayer { struct tlayer *next; void *below; };
 static void ctx_fin(void *o) {
@@ -896,7 +896,7 @@ PCG_EXPORT pcg_rect PCG(CGContextGetClipBoundingBox)(pcg_context_ref c) {
     if (PCG(CGRectIsNull)(g->box)) return PCG(CGRectNull);
     return PCG(CGRectApplyAffineTransform)(g->box, PCG(CGAffineTransformInvert)(g->ctm));
 }
-PCG_EXPORT bool PCG(CGContextIsPathEmpty)(pcg_context_ref c) { PCG_CALL(); return !c->path || c->path->n == 0; }
+PCG_EXPORT bool PCG(CGContextIsPathEmpty)(pcg_context_ref c) { PCG_CALL(); if (!c) return 1; return !c->path || c->path->n == 0; }
 PCG_EXPORT pcg_point PCG(CGContextGetPathCurrentPoint)(pcg_context_ref c) {
     PCG_CALL();
     if (!c->path || !c->path->hascur) return (pcg_point){0, 0};
@@ -908,7 +908,7 @@ PCG_EXPORT pcg_rect PCG(CGContextGetPathBoundingBox)(pcg_context_ref c) {
     return PCG(CGRectApplyAffineTransform)(PCG(CGPathGetBoundingBox)(c->path), PCG(CGAffineTransformInvert)(c->gs->ctm));
 }
 PCG_EXPORT pcg_path_ref PCG(CGContextCopyPath)(pcg_context_ref c) {
-    PCG_CALL();
+    PCG_CALL(); if (!c) return 0;
     pcg_path_ref p = PCG(CGPathCreateMutable)();
     pcg_affine inv = PCG(CGAffineTransformInvert)(c->gs->ctm);
     if (c->path && p) PCG(CGPathAddPath)(p, &inv, c->path);
@@ -1125,9 +1125,9 @@ PCG_EXPORT void PCG(CGContextDrawRadialGradient)(pcg_context_ref c, pcg_gradient
 
 /* ---- images ---- */
 #include "pcg_image.h"
-PCG_EXPORT pcg_colorspace_ref PCG(CGBitmapContextGetColorSpace)(pcg_context_ref c) { PCG_CALL(); return c->cs; }
-PCG_EXPORT pcg_bitmap_info PCG(CGBitmapContextGetBitmapInfo)(pcg_context_ref c) { PCG_CALL(); return c->info; }
-PCG_EXPORT unsigned PCG(CGBitmapContextGetAlphaInfo)(pcg_context_ref c) { PCG_CALL(); return c->info & 0x1F; }
+PCG_EXPORT pcg_colorspace_ref PCG(CGBitmapContextGetColorSpace)(pcg_context_ref c) { PCG_CALL(); if (!c) return 0; return c->cs; }
+PCG_EXPORT pcg_bitmap_info PCG(CGBitmapContextGetBitmapInfo)(pcg_context_ref c) { PCG_CALL(); if (!c) return 0; return c->info; }
+PCG_EXPORT unsigned PCG(CGBitmapContextGetAlphaInfo)(pcg_context_ref c) { PCG_CALL(); if (!c) return 0; return c->info & 0x1F; }
 
 static void free_copy(void *info, const void *data, size_t size) { (void)info; (void)size; free((void *)data); }
 PCG_EXPORT pcg_image_ref PCG(CGBitmapContextCreateImage)(pcg_context_ref c) {

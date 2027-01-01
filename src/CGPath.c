@@ -22,7 +22,7 @@ PCG_EXPORT pcg_path_ref PCG(CGPathCreateMutable)(void) {
     PCG_CALL(); path_init(); return pcg_obj_new(PCG_CLS_PATH, sizeof(struct pcg_path));
 }
 PCG_EXPORT pcg_path_ref PCG(CGPathCreateMutableCopy)(pcg_path_ref s) {
-    PCG_CALL();
+    PCG_CALL(); if (!s) return 0;
     struct pcg_path *p = PCG(CGPathCreateMutable)();
     for (int i = 0, k = 0; i < s->n; i++) {
         int np = s->type[i] == EL_MOVE || s->type[i] == EL_LINE ? 1 : s->type[i] == EL_QUAD ? 2 : s->type[i] == EL_CURVE ? 3 : 0;
@@ -31,7 +31,7 @@ PCG_EXPORT pcg_path_ref PCG(CGPathCreateMutableCopy)(pcg_path_ref s) {
     p->cur = s->cur; p->start = s->start; p->hascur = s->hascur;
     return p;
 }
-PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopy)(pcg_path_ref s) { PCG_CALL(); return PCG(CGPathCreateMutableCopy)(s); }
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopy)(pcg_path_ref s) { PCG_CALL(); if (!s) return 0; return PCG(CGPathCreateMutableCopy)(s); }
 PCG_EXPORT pcg_path_ref PCG(CGPathRetain)(pcg_path_ref p) { PCG_CALL(); return pcg_obj_retain(p); }
 PCG_EXPORT void PCG(CGPathRelease)(pcg_path_ref p) { PCG_CALL(); pcg_obj_release(p); }
 PCG_EXPORT unsigned long PCG(CGPathGetTypeID)(void) { PCG_CALL(); path_init(); return pcg_obj_typeid(PCG_CLS_PATH); }
@@ -180,7 +180,7 @@ PCG_EXPORT pcg_path_ref PCG(CGPathCreateWithEllipseInRect)(pcg_rect r, const pcg
 PCG_EXPORT pcg_path_ref PCG(CGPathCreateWithRoundedRect)(pcg_rect r, pcg_float cw, pcg_float ch, const pcg_affine *m) {
     PCG_CALL(); pcg_path_ref p = PCG(CGPathCreateMutable)(); PCG(CGPathAddRoundedRect)(p, m, r, cw, ch); return p;
 }
-PCG_EXPORT bool PCG(CGPathIsEmpty)(pcg_path_ref p) { PCG_CALL(); return p->n == 0; }
+PCG_EXPORT bool PCG(CGPathIsEmpty)(pcg_path_ref p) { PCG_CALL(); if (!p) return 1; return p->n == 0; }
 PCG_EXPORT pcg_point PCG(CGPathGetCurrentPoint)(pcg_path_ref p) { PCG_CALL(); return p->hascur ? p->cur : (pcg_point){0, 0}; }
 PCG_EXPORT pcg_rect PCG(CGPathGetBoundingBox)(pcg_path_ref p) {
     PCG_CALL();

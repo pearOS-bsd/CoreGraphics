@@ -20,9 +20,9 @@ PCG_EXPORT int PCG(CGContextGetCompositeOperation)(pcg_context_ref c) {
 }
 PCG_EXPORT int PCG(CGContextGetType)(pcg_context_ref c) { PCG_CALL(); return !c ? 0 : c->pdf ? 1 : 4; }
 PCG_EXPORT pcg_float PCG(CGContextGetAlpha)(pcg_context_ref c) { PCG_CALL(); return c ? c->gs->alpha : 0; }
-PCG_EXPORT bool PCG(CGContextGetShouldSmoothFonts)(pcg_context_ref c) { PCG_CALL(); return c && !c->gs->nosmooth; }
-PCG_EXPORT bool PCG(CGContextGetAllowsFontSmoothing)(pcg_context_ref c) { PCG_CALL(); return c && !c->gs->smooth_denied; }
-PCG_EXPORT bool PCG(CGContextGetAllowsAntialiasing)(pcg_context_ref c) { PCG_CALL(); return c && !c->gs->noaa_allowed; }
+PCG_EXPORT bool PCG(CGContextGetShouldSmoothFonts)(pcg_context_ref c) { PCG_CALL(); if (!c) return 1; return c && !c->gs->nosmooth; }
+PCG_EXPORT bool PCG(CGContextGetAllowsFontSmoothing)(pcg_context_ref c) { PCG_CALL(); if (!c) return 1; return c && !c->gs->smooth_denied; }
+PCG_EXPORT bool PCG(CGContextGetAllowsAntialiasing)(pcg_context_ref c) { PCG_CALL(); if (!c) return 1; return c && !c->gs->noaa_allowed; }
 PCG_EXPORT size_t PCG(CGContextGetLineDashCount)(pcg_context_ref c) { PCG_CALL(); return c ? (size_t)c->gs->ndash : 0; }
 PCG_EXPORT void PCG(CGContextGetLineDashPattern)(pcg_context_ref c, pcg_float *phase, pcg_float *lengths, size_t max) {
     PCG_CALL();

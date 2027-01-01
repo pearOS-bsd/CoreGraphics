@@ -55,11 +55,11 @@ decls:
 	python3 tools/gen-decls.py
 
 # the test program linked against ours (real names; any OS)
-$(OUT)/test_ours: $(OUT)/libpearCG.a test/slice_test.c test/more.inc test/pdf.inc test/pattern.inc test/spaces.inc test/text.inc test/extras.inc test/boolean.inc test/pathlines.inc test/spi.inc test/region.inc test/blend.inc test/outline.c test/cfhelp.c test/api.h
+$(OUT)/test_ours: $(OUT)/libpearCG.a test/slice_test.c test/more.inc test/pdf.inc test/pattern.inc test/spaces.inc test/text.inc test/extras.inc test/boolean.inc test/pathlines.inc test/spi.inc test/region.inc test/nulls.inc test/nulls.decl.inc test/nulls.c.inc test/blend.inc test/outline.c test/cfhelp.c test/api.h
 	$(CC) $(CFLAGS) -D_GNU_SOURCE -Iinclude -Itest test/slice_test.c test/cfhelp.c test/outline.c $(OUT)/libpearCG.a $(CFLIBS) $(TESTLIBS) $(HBLIBS) -o $@
 
 # macOS only: the same source against Apple's CoreGraphics
-$(OUT)/test_apple: test/slice_test.c test/more.inc test/pdf.inc test/pattern.inc test/spaces.inc test/text.inc test/extras.inc test/boolean.inc test/pathlines.inc test/spi.inc test/region.inc test/blend.inc test/outline.c test/cfhelp.c test/api.h
+$(OUT)/test_apple: test/slice_test.c test/more.inc test/pdf.inc test/pattern.inc test/spaces.inc test/text.inc test/extras.inc test/boolean.inc test/pathlines.inc test/spi.inc test/region.inc test/nulls.inc test/nulls.decl.inc test/nulls.c.inc test/blend.inc test/outline.c test/cfhelp.c test/api.h
 	mkdir -p $(OUT)
 	$(CC) -O1 -std=gnu11 -DPCG_APPLE_TEST -Itest test/slice_test.c test/cfhelp.c test/outline.c -framework CoreGraphics -framework CoreFoundation $(TESTLIBS) -lz -o $@
 
