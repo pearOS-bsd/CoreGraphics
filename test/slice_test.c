@@ -1559,6 +1559,7 @@ static void objs(void) {
 }
 
 #include "more.inc"
+void pdfoutline(void), colorconversion(void); /* test/outline.c */
 #include "pdf.inc"
 #include "pattern.inc"
 #include "spaces.inc"
@@ -1611,6 +1612,8 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "pdfdraw")) pdfdraw();
     if (all || !strcmp(which, "pdfimg")) pdfimg();
     if (all || !strcmp(which, "pdfwrite")) pdfwrite();
+    if ((all || !strcmp(which, "pdfoutline")) && th_have_cf()) pdfoutline();
+    if ((all || !strcmp(which, "colorconversion")) && th_have_cf()) colorconversion();
     if (all || !strcmp(which, "patterns")) patterns();
     if (all || !strcmp(which, "spaces")) spaces();
     if (all || !strcmp(which, "text")) text();

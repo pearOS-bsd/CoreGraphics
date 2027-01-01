@@ -28,6 +28,7 @@ typedef struct CGPDFArray *CGPDFArrayRef; typedef struct CGPDFStream *CGPDFStrea
 typedef struct CGPDFContentStream *CGPDFContentStreamRef; typedef struct CGPDFScanner *CGPDFScannerRef; typedef struct CGPDFOperatorTable *CGPDFOperatorTableRef;
 typedef int CGPDFObjectType, CGPDFBox, CGPDFDataFormat; typedef unsigned char CGPDFBoolean; typedef long CGPDFInteger; typedef pcg_float CGPDFReal;
 typedef const void *CFDataRef, *CFDateRef;
+void pdfoutline(void), colorconversion(void);     /* test/outline.c */
 extern const void *const kCGPDFContextTitle, *const kCGPDFContextAuthor, *const kCGPDFContextSubject, *const kCGPDFContextCreator, *const kCGPDFContextMediaBox,
     *const kCGPDFContextCropBox, *const kCGPDFContextBleedBox, *const kCGPDFContextTrimBox, *const kCGPDFContextArtBox, *const kCGPDFContextKeywords,
     *const kCGPDFContextOwnerPassword, *const kCGPDFContextUserPassword, *const kCGPDFContextAllowsPrinting, *const kCGPDFContextAllowsCopying;
