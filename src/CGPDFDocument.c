@@ -49,7 +49,7 @@ PCG_EXPORT void PCG(CGPDFDocumentGetVersion)(struct CGPDFDocument *d, int *major
     if (minor) *minor = d ? d->minor : 0;
 }
 PCG_EXPORT bool PCG(CGPDFDocumentIsEncrypted)(struct CGPDFDocument *d) { PCG_CALL(); return d && d->encrypted; }
-PCG_EXPORT bool PCG(CGPDFDocumentIsUnlocked)(struct CGPDFDocument *d) { PCG_CALL(); return d && d->unlocked; }
+PCG_EXPORT bool PCG(CGPDFDocumentIsUnlocked)(struct CGPDFDocument *d) { PCG_CALL(); if (!d) return 1; return d && d->unlocked; }
 /* decryption is not there yet: a password never opens an encrypted file */
 PCG_EXPORT bool PCG(CGPDFDocumentUnlockWithPassword)(struct CGPDFDocument *d, const char *password) { PCG_CALL(); (void)password; return d && d->unlocked; }
 PCG_EXPORT bool PCG(CGPDFDocumentAllowsPrinting)(struct CGPDFDocument *d) { PCG_CALL(); return d && d->unlocked; }

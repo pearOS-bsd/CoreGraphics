@@ -1569,6 +1569,10 @@ void pdfoutline(void), colorconversion(void); /* test/outline.c */
 #include "boolean.inc"
 #include "pathlines.inc"
 #include "spi.inc"
+#include "region.inc"
+#ifdef __APPLE__
+#include "nulls.c.inc"
+#endif
 #include "blend.inc"
 #include "imports2.inc"
 int main(int argc, char **argv) {
@@ -1579,6 +1583,10 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "pathlines")) pathlines();
     if (all || !strcmp(which, "dashpaths")) { dashpaths(); headroom_gradient(); }
     if (all || !strcmp(which, "spi")) spi();
+    if (all || !strcmp(which, "region")) region();
+#ifdef __APPLE__ /* some of the getters exist only with CoreFoundation */
+    if (all || !strcmp(which, "nulls")) nulls();
+#endif
     if (all || !strcmp(which, "blend")) blend();
     if (all || !strcmp(which, "imports2")) imports2();
     if (all || !strcmp(which, "geometry")) geometry();

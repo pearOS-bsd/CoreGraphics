@@ -35,7 +35,7 @@ PCG_EXPORT pcg_color_ref PCG(CGColorCreateGenericRGB)(pcg_float r, pcg_float g, 
 PCG_EXPORT pcg_color_ref PCG(CGColorCreateGenericGray)(pcg_float g, pcg_float a) {
     PCG_CALL(); pcg_float v[2] = {g, a}; return PCG(CGColorCreate)(pcg_cs_named("kCGColorSpaceGenericGray"), v);
 }
-PCG_EXPORT pcg_color_ref PCG(CGColorCreateCopy)(pcg_color_ref c) { PCG_CALL(); return c->pattern ? PCG(CGColorCreateWithPattern)(c->cs, c->pattern, c->comp) : PCG(CGColorCreate)(c->cs, c->comp); }
+PCG_EXPORT pcg_color_ref PCG(CGColorCreateCopy)(pcg_color_ref c) { PCG_CALL(); if (!c) return 0; return c->pattern ? PCG(CGColorCreateWithPattern)(c->cs, c->pattern, c->comp) : PCG(CGColorCreate)(c->cs, c->comp); }
 PCG_EXPORT pcg_color_ref PCG(CGColorCreateCopyWithAlpha)(pcg_color_ref c, pcg_float a) {
     PCG_CALL();
     pcg_float v[6]; for (int i = 0; i < c->ncomp; i++) v[i] = c->comp[i];
@@ -44,9 +44,9 @@ PCG_EXPORT pcg_color_ref PCG(CGColorCreateCopyWithAlpha)(pcg_color_ref c, pcg_fl
 }
 PCG_EXPORT pcg_color_ref PCG(CGColorRetain)(pcg_color_ref c) { PCG_CALL(); return pcg_obj_retain(c); }
 PCG_EXPORT void PCG(CGColorRelease)(pcg_color_ref c) { PCG_CALL(); pcg_obj_release(c); }
-PCG_EXPORT pcg_float PCG(CGColorGetAlpha)(pcg_color_ref c) { PCG_CALL(); return c->comp[c->ncomp - 1]; }
-PCG_EXPORT pcg_colorspace_ref PCG(CGColorGetColorSpace)(pcg_color_ref c) { PCG_CALL(); return c->cs; }
-PCG_EXPORT size_t PCG(CGColorGetNumberOfComponents)(pcg_color_ref c) { PCG_CALL(); return (size_t)c->ncomp; }
-PCG_EXPORT const pcg_float *PCG(CGColorGetComponents)(pcg_color_ref c) { PCG_CALL(); return c->comp; }
+PCG_EXPORT pcg_float PCG(CGColorGetAlpha)(pcg_color_ref c) { PCG_CALL(); if (!c) return 0; return c->comp[c->ncomp - 1]; }
+PCG_EXPORT pcg_colorspace_ref PCG(CGColorGetColorSpace)(pcg_color_ref c) { PCG_CALL(); if (!c) return 0; return c->cs; }
+PCG_EXPORT size_t PCG(CGColorGetNumberOfComponents)(pcg_color_ref c) { PCG_CALL(); if (!c) return 0; return (size_t)c->ncomp; }
+PCG_EXPORT const pcg_float *PCG(CGColorGetComponents)(pcg_color_ref c) { PCG_CALL(); if (!c) return 0; return c->comp; }
 PCG_EXPORT bool PCG(CGColorEqualToColor)(pcg_color_ref a, pcg_color_ref b) { PCG_CALL(); return a && b && color_eq(a, b); }
 PCG_EXPORT unsigned long PCG(CGColorGetTypeID)(void) { PCG_CALL(); color_init(); return pcg_obj_typeid(PCG_CLS_COLOR); }

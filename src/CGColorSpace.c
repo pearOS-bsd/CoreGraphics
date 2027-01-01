@@ -61,8 +61,8 @@ pcg_colorspace_ref pcg_cs_named(const char *name) {
 PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceRGB)(void) { PCG_CALL(); return pcg_obj_retain(pcg_cs_named("kCGColorSpaceDeviceRGB")); }
 PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceGray)(void) { PCG_CALL(); return pcg_obj_retain(pcg_cs_named("kCGColorSpaceDeviceGray")); }
 PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateDeviceCMYK)(void) { PCG_CALL(); return pcg_obj_retain(pcg_cs_named("kCGColorSpaceDeviceCMYK")); }
-PCG_EXPORT size_t PCG(CGColorSpaceGetNumberOfComponents)(pcg_colorspace_ref cs) { PCG_CALL(); return (size_t)cs->ncomp; }
-PCG_EXPORT int PCG(CGColorSpaceGetModel)(pcg_colorspace_ref cs) { PCG_CALL(); static const int m[] = {-1, 1, 0, 2, 3, 7, 5, 6}; /* CGColorSpaceModel of RGB, gray, CMYK, Lab, XYZ, indexed, pattern */
+PCG_EXPORT size_t PCG(CGColorSpaceGetNumberOfComponents)(pcg_colorspace_ref cs) { PCG_CALL(); if (!cs) return 0; return (size_t)cs->ncomp; }
+PCG_EXPORT int PCG(CGColorSpaceGetModel)(pcg_colorspace_ref cs) { PCG_CALL(); if (!cs) return -1; static const int m[] = {-1, 1, 0, 2, 3, 7, 5, 6}; /* CGColorSpaceModel of RGB, gray, CMYK, Lab, XYZ, indexed, pattern */
     return m[cs->model]; }
 PCG_EXPORT void PCG(CGColorSpaceRelease)(pcg_colorspace_ref cs) { PCG_CALL(); pcg_obj_release(cs); }
 PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceRetain)(pcg_colorspace_ref cs) { PCG_CALL(); return pcg_obj_retain(cs); }

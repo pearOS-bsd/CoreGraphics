@@ -52,11 +52,11 @@ PCG_EXPORT pcg_event_source_ref PCG(CGEventSourceCreate)(int32_t state) {
 PCG_EXPORT int32_t PCG(CGEventSourceGetSourceStateID)(pcg_event_source_ref s) { PCG_CALL(); return s ? s->state : 0; }
 PCG_EXPORT uint32_t PCG(CGEventSourceGetKeyboardType)(pcg_event_source_ref s) { PCG_CALL(); return s ? s->kbtype : 0; }
 PCG_EXPORT void PCG(CGEventSourceSetKeyboardType)(pcg_event_source_ref s, uint32_t t) { PCG_CALL(); if (s) s->kbtype = t; }
-PCG_EXPORT pcg_float PCG(CGEventSourceGetPixelsPerLine)(pcg_event_source_ref s) { PCG_CALL(); return s ? s->pixels_per_line : 0; }
+PCG_EXPORT pcg_float PCG(CGEventSourceGetPixelsPerLine)(pcg_event_source_ref s) { PCG_CALL(); if (!s) return 10; return s ? s->pixels_per_line : 0; }
 PCG_EXPORT void PCG(CGEventSourceSetPixelsPerLine)(pcg_event_source_ref s, pcg_float v) { PCG_CALL(); if (s) s->pixels_per_line = v; }
 PCG_EXPORT int64_t PCG(CGEventSourceGetUserData)(pcg_event_source_ref s) { PCG_CALL(); return s ? s->userdata : 0; }
 PCG_EXPORT void PCG(CGEventSourceSetUserData)(pcg_event_source_ref s, int64_t v) { PCG_CALL(); if (s) s->userdata = v; }
-PCG_EXPORT double PCG(CGEventSourceGetLocalEventsSuppressionInterval)(pcg_event_source_ref s) { PCG_CALL(); return s ? s->suppress_interval : 0; }
+PCG_EXPORT double PCG(CGEventSourceGetLocalEventsSuppressionInterval)(pcg_event_source_ref s) { PCG_CALL(); if (!s) return 0.25; return s ? s->suppress_interval : 0; }
 PCG_EXPORT void PCG(CGEventSourceSetLocalEventsSuppressionInterval)(pcg_event_source_ref s, double v) { PCG_CALL(); if (s) s->suppress_interval = v; }
 PCG_EXPORT uint32_t PCG(CGEventSourceGetLocalEventsFilterDuringSuppressionState)(pcg_event_source_ref s, uint32_t state) { PCG_CALL(); return s && state < 3 ? s->filter_mask[state] : 0; }
 PCG_EXPORT void PCG(CGEventSourceSetLocalEventsFilterDuringSuppressionState)(pcg_event_source_ref s, uint32_t filter, uint32_t state) { PCG_CALL(); if (s && state < 3) s->filter_mask[state] = filter; }
