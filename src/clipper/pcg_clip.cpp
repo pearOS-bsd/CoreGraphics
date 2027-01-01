@@ -57,7 +57,7 @@ extern "C" void pcg_ipaths_free(pcg_ipaths *paths) {
     std::free(paths->p);
     paths->p = 0; paths->n = paths->cap = 0;
 }
-static void add(ClipperLib::Clipper &c, const pcg_ipaths *in, ClipperLib::PolyType type) {
+static void add(ClipperLib::Clipper &c, const pcg_ipaths *in, ClipperLib::PolyType type, bool closed = true) {
     for (size_t i = 0; i < in->n; i++) {
         ClipperLib::Path path;
         path.reserve(in->p[i].n);
@@ -68,29 +68,70 @@ static void add(ClipperLib::Clipper &c, const pcg_ipaths *in, ClipperLib::PolyTy
             std::memcpy(q.Z.t, s.t, sizeof s.t);
             path.push_back(q);
         }
-        c.AddPath(path, type, true);
+        c.AddPath(path, type, closed);
     }
 }
+static void take(const ClipperLib::Path &in, pcg_ipaths *out) {
+    pcg_ipath path = {0, 0, 0};
+    for (size_t k = 0; k < in.size(); k++) {
+        const IntPoint &s = in[k];
+        pcg_ipt q = {s.X, s.Y, {s.Z.id[0], s.Z.id[1]}, {s.Z.t[0], s.Z.t[1]}};
+        pcg_ipath_add(&path, q);
+    }
+    pcg_ipaths_add(out, path);
+}
+static void setup(ClipperLib::Clipper &c) {
+    c.ZFillFunction(zfill);
+    c.PreserveCollinear(true); /* set together with the metadata callback */
+}
+static ClipperLib::PolyFillType fill(int evenodd) { return evenodd ? ClipperLib::pftEvenOdd : ClipperLib::pftNonZero; }
 extern "C" int pcg_clip(int op, const pcg_ipaths *subject, const pcg_ipaths *clip, int subject_evenodd, int clip_evenodd,
                         pcg_ipaths *out) {
     try {
         ClipperLib::Clipper c;
-        c.ZFillFunction(zfill);
-        c.PreserveCollinear(true); /* set together with the metadata callback */
+        setup(c);
         add(c, subject, ClipperLib::ptSubject);
         add(c, clip, ClipperLib::ptClip);
         ClipperLib::Paths solution;
-        c.Execute((ClipperLib::ClipType)op, solution, subject_evenodd ? ClipperLib::pftEvenOdd : ClipperLib::pftNonZero,
-                  clip_evenodd ? ClipperLib::pftEvenOdd : ClipperLib::pftNonZero);
-        for (size_t i = 0; i < solution.size(); i++) {
-            pcg_ipath path = {0, 0, 0};
-            for (size_t k = 0; k < solution[i].size(); k++) {
-                const IntPoint &s = solution[i][k];
-                pcg_ipt q = {s.X, s.Y, {s.Z.id[0], s.Z.id[1]}, {s.Z.t[0], s.Z.t[1]}};
-                pcg_ipath_add(&path, q);
-            }
-            pcg_ipaths_add(out, path);
-        }
+        c.Execute((ClipperLib::ClipType)op, solution, fill(subject_evenodd), fill(clip_evenodd));
+        for (size_t i = 0; i < solution.size(); i++) take(solution[i], out);
+        return 0;
+    } catch (...) {
+        return -1;
+    }
+}
+extern "C" int pcg_clip_open(int op, const pcg_ipaths *subject, const pcg_ipaths *clip, int evenodd, pcg_ipaths *out) {
+    try {
+        ClipperLib::Clipper c;
+        setup(c);
+        add(c, subject, ClipperLib::ptSubject, false);
+        add(c, clip, ClipperLib::ptClip);
+        ClipperLib::PolyTree tree;
+        c.Execute((ClipperLib::ClipType)op, tree, fill(evenodd), fill(evenodd));
+        for (ClipperLib::PolyNode *n = tree.GetFirst(); n; n = n->GetNext())
+            if (n->IsOpen()) take(n->Contour, out);
+        return 0;
+    } catch (...) {
+        return -1;
+    }
+}
+static void walk(const ClipperLib::PolyNode &node, int at, pcg_ipaths *out, int **parent) {
+    for (size_t i = 0; i < node.Childs.size(); i++) {
+        int me = (int)out->n;
+        take(node.Childs[i]->Contour, out);
+        *parent = (int *)std::realloc(*parent, out->n * sizeof(int));
+        (*parent)[me] = at;
+        walk(*node.Childs[i], me, out, parent);
+    }
+}
+extern "C" int pcg_clip_tree(const pcg_ipaths *subject, int evenodd, pcg_ipaths *out, int **parent) {
+    try {
+        ClipperLib::Clipper c;
+        setup(c);
+        add(c, subject, ClipperLib::ptSubject);
+        ClipperLib::PolyTree tree;
+        c.Execute(ClipperLib::ctUnion, tree, fill(evenodd), fill(evenodd));
+        walk(tree, -1, out, parent);
         return 0;
     } catch (...) {
         return -1;
