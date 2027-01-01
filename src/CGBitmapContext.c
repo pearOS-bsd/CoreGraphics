@@ -247,6 +247,8 @@ static void paint_raw(struct pcg_context *c, pcg_rect d, bool clear, bool stroke
         uint8_t *row = (uint8_t *)c->data + (size_t)y * c->bpr;
         for (long x = x0; x < x1; x++) {
             unsigned cov8 = cover8(d, x, y), cc = clipcov(c, x, y);
+            /* a stroked rectangle and a list of rectangles are paths to Apple: coverage in 256ths, not in 255ths */
+            if (c->as_path) { unsigned v = (unsigned)(coverf(d, x, y) * 256.0 + 1e-9); cov8 = v > 255 ? 255 : v; }
             if (cc != 255) cov8 = cov8 * cc / 255;
             double cv = coverf(d, x, y) * clipf(c, x, y);
             if (no_aa(c)) { cov8 = cov8 ? 255 : 0; cv = cov8 ? 1 : 0; } /* without anti-aliasing every touched pixel is painted */
@@ -823,7 +825,10 @@ PCG_EXPORT void PCG(CGContextSetGrayStrokeColor)(pcg_context_ref c, pcg_float g,
     pcg_float *f = c->gs->stroke; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->sisgray = true; c->gs->sgray = clamp01(g); c->gs->ssp = 1;
 }
 PCG_EXPORT void PCG(CGContextStrokeRect)(pcg_context_ref c, pcg_rect r) {
-    PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddRect)(c, r); PCG(CGContextStrokePath)(c);
+    PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddRect)(c, r);
+    if (c) c->as_path = true;
+    PCG(CGContextStrokePath)(c);
+    if (c) c->as_path = false;
 }
 PCG_EXPORT void PCG(CGContextStrokeEllipseInRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddEllipseInRect)(c, r); PCG(CGContextStrokePath)(c);
@@ -918,7 +923,10 @@ PCG_EXPORT void PCG(CGContextDrawPath)(pcg_context_ref c, int mode) {
     PCG(CGContextBeginPath)(c);
 }
 PCG_EXPORT void PCG(CGContextFillRects)(pcg_context_ref c, const pcg_rect *rects, size_t n) {
-    PCG_CALL(); for (size_t i = 0; rects && i < n; i++) PCG(CGContextFillRect)(c, rects[i]);
+    PCG_CALL();
+    if (c) c->as_path = n > 1;
+    for (size_t i = 0; rects && i < n; i++) PCG(CGContextFillRect)(c, rects[i]);
+    if (c) c->as_path = false;
 }
 PCG_EXPORT void PCG(CGContextStrokeRectWithWidth)(pcg_context_ref c, pcg_rect r, pcg_float w) {
     PCG_CALL(); pcg_float keep = c->gs->lw; c->gs->lw = w; PCG(CGContextStrokeRect)(c, r); c->gs->lw = keep;

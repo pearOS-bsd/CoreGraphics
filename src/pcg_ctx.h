@@ -37,6 +37,7 @@ struct pcg_context {
     int model;                 /* CS_* of the destination */
     int off_a, off_r, off_g, off_b; /* byte offsets; -1 = none */
     bool premul;
+    bool as_path;              /* set while a list of rectangles is filled */
     pcg_colorspace_ref cs; pcg_bitmap_info info;
     struct gstate *gs;
     pcg_path_ref path; /* current path, in device space */
