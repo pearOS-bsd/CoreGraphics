@@ -70,5 +70,22 @@ $(OUT)/libpearCG_interpose.dylib: $(SRC) $(OUT)/harfbuzz.o $(CLIP) include/pcg.h
 	$(CC) -O1 -std=gnu11 -DPCG_PREFIX -DPCG_USE_CF -Iinclude -Isrc -I$(HB) -dynamiclib -install_name @rpath/libpearCG_interpose.dylib \
 	  -o $@ $(SRC) $(OUT)/interpose.c $(OUT)/harfbuzz.o $(CLIP) -framework CoreGraphics -framework CoreFoundation -lz -Wl,-undefined,dynamic_lookup
 
+# macOS only: CoreGraphics.framework under Apple's install name (what pearOS loads with DYLD_FRAMEWORK_PATH)
+FW = $(OUT)/fw
+FWDIR = $(OUT)/CoreGraphics.framework
+framework: $(OUT)/libpearCG.a tools/framework/gen.py tools/framework/reexports.tsv tools/framework/imports.tsv
+	python3 tools/framework/gen.py $(OUT)/libpearCG.a $(FW)
+	for f in $(SRC); do $(CC) $(CFLAGS) -D_GNU_SOURCE -include $(FW)/renames.h -Iinclude -Isrc -c $$f -o $(FW)/`basename $$f .c`.o || exit 1; done
+	$(CC) -O1 -c $(FW)/stubs.m -o $(FW)/stubs.o
+	$(CC) -c $(FW)/stubs.S -o $(FW)/stubs_s.o
+	mkdir -p $(FWDIR)/Versions/A/Resources
+	$(CC) -dynamiclib -install_name /System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics \
+	  -compatibility_version 64.0.0 -current_version 2000.0.0 $(FW)/*.o $(OUT)/harfbuzz.o $(CLIP) \
+	  $(CFLIBS) -lobjc $(HBLIBS) $(FW)/SkyLight.tbd -Wl,-reexported_symbols_list,$(FW)/reexport.txt -Wl,-alias_list,$(FW)/alias.txt \
+	  -Wl,-unexported_symbol,_pcg* -Wl,-unexported_symbol,_hb_* -o $(FWDIR)/Versions/A/CoreGraphics
+	ln -sfh A $(FWDIR)/Versions/Current
+	ln -sfh Versions/Current/CoreGraphics $(FWDIR)/CoreGraphics
+	ln -sfh Versions/Current/Resources $(FWDIR)/Resources
+
 clean:
 	rm -rf $(OUT)

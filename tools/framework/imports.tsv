@@ -1,0 +1,1463 @@
+$s12CoreGraphics6RegionV02cgC0So11CGRegionRefavg	10	0	func		ControlCenter,Dock,NotificationCenter,PIPAgent,UniversalControl,WallpaperAgent
+$s12CoreGraphics6RegionVMa	10	0	func		ControlCenter,Dock,NotificationCenter,PIPAgent,UniversalControl,WallpaperAgent
+$s12CoreGraphics6RegionVyACSo6CGRectVcfC	10	0	func		ControlCenter,Dock,NotificationCenter,PIPAgent,UniversalControl,WallpaperAgent
+$sSo10CGColorRefa12CoreGraphicsE10componentsSayAC7CGFloatVGSgvg	9	6	func		Dock,FindMy,Font Book,Freeform,Music,Notes
+$sSo10CGColorRefa12CoreGraphicsE5blackABvgZ	9	1	func		App Store,ControlCenter,Font Book,Freeform,GameOverlayUI,Music
+$sSo12CGContextRefa12CoreGraphicsE4draw_2in8byTilingySo07CGImageB0a_So6CGRectVSbtF	8	7	func		ControlStrip,Dock,FindMy,Freeform,Music,TV
+kCGColorBlack	7	17	str	kCGColorBlack	Audio MIDI Setup,Music,Photo Booth,Preview,QuickTime Player,TV
+kCGColorWhite	7	17	str	kCGColorWhite	Audio MIDI Setup,Music,Photo Booth,Photos,Preview,QuickTime Player
+$sSo6CGRectVSQ12CoreGraphicsMc	7	3	func		ControlCenter,Freeform,GameOverlayUI,NotificationCenter,Spotlight,Weather
+$sSo6CGRectVSE12CoreGraphicsMc	7	2	func		Dock,Freeform,Notes,NotificationCenter,UniversalControl,Weather
+$s12CoreGraphics6RegionV1x1yAcA7CGFloatV5lower_AG5uppert_AgH_AgIttcfC	7	0	func		ControlCenter,Dock,NotificationCenter,UniversalControl,WallpaperAgent,WindowManager
+kCGColorClear	6	11	str	kCGColorClear	Mail,Music,Photo Booth,QuickTime Player,TV,loginwindow
+kCGSSessionOnConsoleKey	6	7	str	kCGSSessionOnConsoleKey	ControlCenter,Dock,NotificationCenter,SystemUIServer,UniversalControl,loginwindow
+$sSo6CGSizeVSQ12CoreGraphicsMc	6	2	func		Accessibility Reader,Books,ControlCenter,Journal,Weather,WindowManager
+kCGSWorkspaceOwnerKey	6	2	str	pid	ControlCenter,Dock,NotificationCenter,UniversalControl,WindowManager,screencaptureui
+kCGSWorkspaceTileWindowKey	6	2	str	TileWindowID	ControlCenter,Dock,NotificationCenter,UniversalControl,WindowManager,screencaptureui
+$sSo10CGColorRefa12CoreGraphicsE5whiteABvgZ	6	1	func		Font Book,Music,Setup Assistant,TV,WindowManager,screencaptureui
+$sSo6CGRectV12CoreGraphicsE16debugDescriptionSSvg	6	1	func		ControlCenter,Freeform,NotificationCenter,WallpaperAgent,Weather,screencaptureui
+kCGSPackagesDisplayIdentifierKey	6	1	str	Display Identifier	ControlCenter,Dock,NotificationCenter,PIPAgent,WindowManager,screencaptureui
+kCGSWorkspaceSizeConstraintsKey	6	1	str	SizeConstraints	ControlCenter,Dock,NotificationCenter,UniversalControl,WindowManager,screencaptureui
+kCGSWorkspaceSizeConstraintsMaxKey	6	1	str	Max	ControlCenter,Dock,NotificationCenter,UniversalControl,WindowManager,screencaptureui
+kCGSWorkspaceSizeConstraintsMinKey	6	1	str	Min	ControlCenter,Dock,NotificationCenter,UniversalControl,WindowManager,screencaptureui
+kCGSWorkspaceSizeConstraintsPreferredKey	6	1	str	Preferred	ControlCenter,Dock,NotificationCenter,UniversalControl,WindowManager,screencaptureui
+$s12CoreGraphics6RegionV02cgC0ACSo11CGRegionRefa_tcfC	6	0	func		ControlCenter,Dock,NotificationCenter,UniversalControl,WindowManager,screencaptureui
+$s12CoreGraphics6RegionV10boundsRectSo6CGRectVvg	6	0	func		ControlCenter,Dock,NotificationCenter,UniversalControl,WindowManager,screencaptureui
+$s12CoreGraphics6RegionVMn	6	0	func		ControlCenter,Dock,NotificationCenter,UniversalControl,WindowManager,screencaptureui
+$s12CoreGraphics14CGPathFillRuleO7windingyA2CmFWC	5	3	func		Freeform,Journal,Reminders,Shortcuts,UniversalControl
+$s12CoreGraphics14CGPathFillRuleOMa	5	3	func		Freeform,Journal,Reminders,Shortcuts,UniversalControl
+$sSo6CGRectVSe12CoreGraphicsMc	5	2	func		Freeform,Notes,UniversalControl,Weather,WindowManager
+CGRegionCreateWithRect	4	12	func		DVD Player,Dock,Finder,loginwindow
+CGSNewRegionWithRect	4	7	func		Dock,Installer Progress,Music,TV
+CGSReleaseRegion	4	7	func		Dock,Finder,Music,TV
+kCGSSessionUserNameKey	4	7	str	kCGSSessionUserNameKey	ControlCenter,ManagedClient,Migration Assistant,loginwindow
+CGSRegionRelease	4	5	func		DVD Player,Dock,Music,TV
+$sSo6CGSizeVSE12CoreGraphicsMc	4	2	func		Calculator,Freeform,NotificationCenter,UniversalControl
+$sSo6CGSizeVSe12CoreGraphicsMc	4	2	func		Calculator,Freeform,NotificationCenter,UniversalControl
+$sSo7CGPointVSE12CoreGraphicsMc	4	2	func		Freeform,Notes,NotificationCenter,UniversalControl
+$sSo7CGPointVSe12CoreGraphicsMc	4	2	func		Freeform,Notes,NotificationCenter,UniversalControl
+CGRegionRelease	3	10	func		Installer Progress,NotificationCenter,loginwindow
+kCGWindowOwnerPID	3	8	str	kCGWindowOwnerPID	Finder,Setup Assistant,UserNotificationCenter
+CGContextSetStyle	3	7	func		Calendar,Contacts,Preview
+CGStyleRelease	3	7	func		Calendar,Contacts,Preview
+kCGDisplayProductNameKey	3	7	str	DisplayProductName	ControlCenter,System Information,UniversalControl
+kCGWindowNumber	3	6	str	kCGWindowNumber	Digital Color Meter,Finder,Setup Assistant
+CGSGetRegionBounds	3	4	func		Finder,Music,TV
+$sSo16CGMutablePathRefa12CoreGraphicsE4move2to9transformySo7CGPointV_So17CGAffineTransformVtF	3	3	func		Freeform,Journal,UniversalControl
+$sSo16CGMutablePathRefa12CoreGraphicsE7addLine2to9transformySo7CGPointV_So17CGAffineTransformVtF	3	3	func		Freeform,Journal,UniversalControl
+$sSo17CGAffineTransformV12CoreGraphicsE2eeoiySbAB_ABtFZ	3	3	func		Freeform,Journal,Music
+CGContextSetInterpolationQualityRange	3	3	func		ColorSync Utility,Dock,WindowManager
+$sSo12CGContextRefa12CoreGraphicsE8fillPath5usingyAC14CGPathFillRuleO_tF	3	2	func		Freeform,Journal,UniversalControl
+$sSo10CGColorRefa12CoreGraphicsE5clearABvgZ	3	1	func		App Store,Mail,WindowManager
+$sSo12CGContextRefa12CoreGraphicsE4clip5usingyAC14CGPathFillRuleO_tF	3	1	func		Freeform,Reminders,Shortcuts
+$sSo16CGMutablePathRefa12CoreGraphicsE7addRect_9transformySo6CGRectV_So17CGAffineTransformVtF	3	1	func		Freeform,NotificationCenter,Reminders
+$sSo6CGSizeV12CoreGraphicsE16debugDescriptionSSvg	3	1	func		Books,Reminders,Weather
+$s12CoreGraphics6RegionV5rectsACx_tcSTRzSo6CGRectV7ElementRtzlufC	3	0	func		Dock,NotificationCenter,WindowManager
+$s12CoreGraphics6RegionV9formUnionyyACF	3	0	func		Dock,UniversalControl,WindowManager
+$sSo12CGContextRefa12CoreGraphicsE7addLine2toySo7CGPointV_tF	3	0	func		App Store,Boot Camp Assistant,Freeform
+CGContextGetBaseCTM	2	12	func		ControlCenter,Preview
+CGColorSpaceCreateWithID	2	11	func		Digital Color Meter,Freeform
+CGColorSpaceGetType	2	10	func		ColorSync Utility,Preview
+CGColorSpaceCopyICCProfileDescription	2	7	func		Photos,Preview
+CGPathCreateWithContinuousRoundedRect	2	7	func		Music,TV
+kCGSSessionUserIDKey	2	7	str	kCGSSessionUserIDKey	ControlCenter,loginwindow
+$sSo16CGMutablePathRefa12CoreGraphicsE6addArc6center6radius10startAngle03endK09clockwise9transformySo7CGPointV_AC7CGFloatVA2NSbSo17CGAffineTransformVtF	2	3	func		Freeform,Journal
+CGBitmapContextSetData	2	3	func		Dock,WindowManager
+CGSUnionRegion	2	3	func		Music,TV
+kCGSSessionIDKey	2	3	str	kCGSSessionIDKey	ControlCenter,loginwindow
+$sSo7CGPointVSQ12CoreGraphicsMc	2	2	func		Weather,WindowManager
+CGStyleCreateShadow	2	2	func		Calendar,Contacts
+kCGSWindowIDKey	2	2	str	WindowID	Installer Progress,Language Chooser
+kCGPDFContextEncryptionKeyLength	2	1	str	kCGPDFContextEncryptionKeyLength	ColorSync Utility,Preview
+$s12CoreGraphics6RegionV2eeoiySbAC_ACtFZ	2	0	func		UniversalControl,WindowManager
+$s12CoreGraphics6RegionV5rectsQrvg	2	0	func		Dock,UniversalControl
+$s12CoreGraphics6RegionV5rectsQrvpQOMQ	2	0	func		Dock,UniversalControl
+$s12CoreGraphics6RegionV8containsySbSo6CGRectVF	2	0	func		Dock,WindowManager
+$sSo12CGContextRefa12CoreGraphicsE12textPositionSo7CGPointVvs	2	0	func		Dock,WindowManager
+$sSo12CGContextRefa12CoreGraphicsE4move2toySo7CGPointV_tF	2	0	func		App Store,Freeform
+$sSo7CGPointV12CoreGraphicsE16debugDescriptionSSvg	2	0	func		ControlCenter,FindMy
+CGPDFDocumentCopyOutputIntents	2	0	func		ColorSync Utility,Preview
+CGSOffsetRegion	2	0	func		Music,TV
+CGColorTransformCreate	1	21	func		ColorSync Utility
+CGImageSetProperty	1	20	func		Dock
+CGImageGetProperty	1	17	func		Dock
+kCGColorSpaceExtendedLinearDisplayP3	1	14	str	kCGColorSpaceExtendedLinearDisplayP3	Preview
+CGContextSetCTM	1	13	func		Calendar
+CGColorTransformRelease	1	12	func		ColorSync Utility
+CGRegionCreateEmptyRegion	1	9	func		NotificationCenter
+CGImageGetMask	1	8	func		ColorSync Utility
+CGImageHasAlpha	1	8	func		ColorSync Utility
+CGBitmapFreeData	1	7	func		Finder
+CGSNextRect	1	7	func		Dock
+CGSRegionEnumerator	1	7	func		Dock
+CGSReleaseRegionEnumerator	1	7	func		Dock
+CGBitmapAllocateData	1	6	func		Finder
+CGImageWriteToFile	1	6	func		Digital Color Meter
+CGColorSpaceGetProcessColorModel	1	5	func		ColorSync Utility
+CGDisplayListContextCreate	1	5	func		Preview
+CGRegionCreateUnionWithRect	1	5	func		NotificationCenter
+CGStyleCreateFocusRing	1	5	func		Preview
+kCGWindowOwnerName	1	5	str	kCGWindowOwnerName	Setup Assistant
+CGContextSetFontSmoothingBackgroundColor	1	4	func		Calendar
+CGDisplayListRelease	1	4	func		Preview
+CGImageGetData	1	4	func		ColorSync Utility
+kCGWindowLayer	1	4	str	kCGWindowLayer	UserNotificationCenter
+CGColorTransformGetColorSpace	1	3	func		ColorSync Utility
+CGContextCopyDeviceColorSpace	1	3	func		Photo Booth
+CGContextGetFontSmoothingStyle	1	3	func		Terminal
+CGContextSetLineWidthThreshold	1	3	func		Preview
+CGDisplayListCreateWithRect	1	3	func		Preview
+CGDisplayListDrawInContext	1	3	func		Preview
+CGRegionCreateDifferenceWithRegion	1	3	func		NotificationCenter
+CGRegionCreateWithRects	1	3	func		NotificationCenter
+CGSNewRegionWithRectList	1	3	func		Dock
+CGSPointInRegion	1	3	func		Dock
+kCGDisplayProductIDKey	1	3	str	DisplayProductID	Pro Display Calibrator
+kCGDisplayVendorIDKey	1	3	str	DisplayVendorID	Pro Display Calibrator
+kCGWindowShadowDensityActive	1	3	str	com.apple.WindowShadowDensityActive	WindowManager
+kCGWindowShadowDensityInactive	1	3	str	com.apple.WindowShadowDensityInactive	WindowManager
+kCGWindowShadowRadiusActive	1	3	str	com.apple.WindowShadowRadiusActive	WindowManager
+kCGWindowShadowRadiusInactive	1	3	str	com.apple.WindowShadowRadiusInactive	WindowManager
+$sSo16CGMutablePathRefa12CoreGraphicsE03addB0_9transformySo06CGPathC0a_So17CGAffineTransformVtF	1	2	func		Freeform
+$sSo16CGMutablePathRefa12CoreGraphicsE12addQuadCurve2to7control9transformySo7CGPointV_AISo17CGAffineTransformVtF	1	2	func		UniversalControl
+CGColorCodeFragmentRelease	1	2	func		ColorSync Utility
+CGColorTransformConvertImage	1	2	func		ColorSync Utility
+CGContextGetInterpolationQualityRange	1	2	func		ColorSync Utility
+CGContextSetFontSmoothingStyle	1	2	func		Terminal
+CGDataConsumerPutBytes	1	2	func		Preview
+CGDisplayListSetBoundingBox	1	2	func		Preview
+CGFontCacheGetLocalCache	1	2	func		Preview
+CGFontCacheReset	1	2	func		Preview
+CGSNewEmptyRegion	1	2	func		Dock
+kCGDisplayPixelHeight	1	2	str	kCGDisplayPixelHeight	UniversalControl
+kCGDisplayPixelWidth	1	2	str	kCGDisplayPixelWidth	UniversalControl
+kCGDisplaySerialNumberKey	1	2	str	DisplaySerialNumber	Pro Display Calibrator
+kCGSPackagesMainDisplayIdentifier	1	2	str	Main	Dock
+$sSo16CGMutablePathRefa12CoreGraphicsE10addEllipse2in9transformySo6CGRectV_So17CGAffineTransformVtF	1	1	func		Reminders
+$sSo16CGMutablePathRefa12CoreGraphicsE8addCurve2to8control18control29transformySo7CGPointV_A2JSo17CGAffineTransformVtF	1	1	func		UniversalControl
+$sSo9CGPathRefa12CoreGraphicsE4copy17strokingWithWidth7lineCap0I4Join10miterLimit9transformAbC7CGFloatV_So06CGLineJ0VSo0pK0VAKSo17CGAffineTransformVtF	1	1	func		Journal
+CGBitmapContextCreateWithAlpha	1	1	func		ColorSync Utility
+CGBitmapContextCreateWithDictionary	1	1	func		ColorSync Utility
+CGColorCodeFragmentGetTextureData	1	1	func		ColorSync Utility
+CGColorSpaceCopyColorSyncProfile	1	1	func		ColorSync Utility
+CGColorTransformCreateCodeFragment	1	1	func		ColorSync Utility
+CGFloatNearlyEqualToFloatWithTolerance	1	1	func		Installer Progress
+CGFontGetParserFont	1	1	func		Font Book
+CGPSContextCreate	1	1	func		ColorSync Utility
+CGSUnionRegionWithRect	1	1	func		Dock
+CGStyleRetain	1	1	func		Calendar
+kCGDisplaySerialStringKey	1	1	str	DisplaySerialString	Pro Display Calibrator
+kCGDisplayUUID	1	1	str	kCGDisplayUUID	UniversalControl
+kCGPDFContextAccessPermissions	1	1	str	kCGPDFContextAccessPermissions	Preview
+kCGSSessionLongUserNameKey	1	1	str	kCGSessionLongUserNameKey	Migration Assistant
+kCGSWorkspaceOwnerIsStubKey	1	1	str	is_stub	Dock
+kCGSWorkspaceSwitchOnAppActivationKey	1	1	str	WorkspaceSwitchOnAppActivation	Dock
+$s12CoreGraphics22_CGColorInitTrampolinePAAE16_colorLiteralRed5green4blue5alphaxSf_S3ftcfC	1	0	func		App Store
+$s12CoreGraphics6RegionV4hash4intoys6HasherVz_tF	1	0	func		WindowManager
+$s12CoreGraphics6RegionV7isEmptySbvg	1	0	func		WindowManager
+$s12CoreGraphics6RegionV8containsySbSo7CGPointVF	1	0	func		UniversalControl
+$s12CoreGraphics6RegionV8subtractyyACF	1	0	func		Dock
+$s12CoreGraphics6RegionVSQAAMc	1	0	func		WindowManager
+$s12CoreGraphics6RegionVs10SetAlgebraAAMc	1	0	func		Dock
+$sSo10CGColorRefa12CoreGraphics01_A14InitTrampolineACWP	1	0	data	6027190cf87f0000b094bc0bf87f0000	App Store
+$sSo12CGContextRefa12CoreGraphicsE4clip2toySaySo6CGRectVG_tF	1	0	func		Freeform
+$sSo12CGContextRefa12CoreGraphicsE6addArc6center6radius10startAngle03endJ09clockwiseySo7CGPointV_AC7CGFloatVA2MSbtF	1	0	func		Boot Camp Assistant
+$sSo16CGMutablePathRefa12CoreGraphicsE6addArc11tangent1End08tangent2I06radius9transformySo7CGPointV_AjC7CGFloatVSo17CGAffineTransformVtF	1	0	func		UniversalControl
+$sSo6CGRectV12CoreGraphicsE24dictionaryRepresentationABSgSo15CFDictionaryRefa_tcfC	1	0	func		ControlCenter
+$sSo9CGPathRefa12CoreGraphicsE4copy16dashingWithPhase7lengths9transformAbC7CGFloatV_SayAIGSo17CGAffineTransformVtF	1	0	func		Journal
+CGColorSpaceConcatenate	1	0	func		ColorSync Utility
+CGColorSpaceIsICCCompatible	1	0	func		Preview
+CGContextDrawPDFPageInRect2	1	0	func		ColorSync Utility
+CGImageCreateCopyWithRenderingIntent	1	0	func		ColorSync Utility
+CGPSConverterConvertFromURLToURL	1	0	func		ColorSync Utility
+CGStyleEqualToStyle	1	0	func		Calendar
+kCGColorTransformBlackPointCompensation	1	0	str	kCGColorTransformBlackPointCompensation	ColorSync Utility
+kCGPDFContextOutputIntents	1	0	str	kCGPDFContextOutputIntents	ColorSync Utility
+kCGPDFXTrapped	1	0	str	Trapped	ColorSync Utility
+kCGPDFXVersion	1	0	str	GTS_PDFXVersion	ColorSync Utility
+CGContextSetBaseCTM	0	20	func		
+CGImageGetImageProvider	0	17	func		
+kCGColorSpaceITUR_709	0	16	str	kCGColorSpaceITUR_709	
+CGColorTransformConvertColor	0	14	func		
+kCGImagePropertyIOSurface	0	14	str	kCGImagePropertyIOSurface	
+CGContextClear	0	12	func		
+kCGColorSpaceLinearDisplayP3	0	12	str	kCGColorSpaceLinearDisplayP3	
+CGColorTransformConvertColorComponents	0	11	func		
+CGImageBlockSetRelease	0	10	func		
+CGImageProviderCopyImageBlockSetWithOptions	0	9	func		
+CGContextSetFontRenderingStyle	0	8	func		
+CGImageBlockGetBytesPerRow	0	8	func		
+CGImageBlockGetData	0	8	func		
+CGImageBlockSetGetImageBlock	0	8	func		
+CGImageProviderCopyIOSurface	0	8	func		
+CGColorMatrixGetMatrix	0	7	func		
+CGColorTRCGetFunction	0	7	func		
+CGImageBlockSetGetCount	0	7	func		
+CGImageProviderGetColorSpace	0	7	func		
+kCGImageBlockFormatRequest	0	7	str	kCGImageBlockFormatRequest	
+kCGImageBlockSingletonRequest	0	7	str	kCGImageBlockSingletonRequest	
+CGColorConversionInfoIterateFunctionsWithCallbacks	0	6	func		
+CGContextGetDelegate	0	6	func		
+CGFontCreateGlyphPath	0	6	func		
+CGImageBlockCreate	0	6	func		
+CGImageBlockGetRect	0	6	func		
+CGImageBlockSetCreate	0	6	func		
+CGImageCreateWithImageProvider	0	6	func		
+CGImageGetIdentifier	0	6	func		
+CGImageProviderCreate	0	6	func		
+CGRegionCreateUnionWithRegion	0	6	func		
+CGRegionIsEmpty	0	6	func		
+CGRegionRetain	0	6	func		
+kCGColorSpaceExtendedLinearITUR_2020	0	6	str	kCGColorSpaceExtendedLinearITUR_2020	
+kCGColorSpaceITUR_709_PQ	0	6	str	kCGColorSpaceITUR_709_PQ	
+kCGImageProviderAlphaIsPremultiplied	0	6	str	kCGImageProviderAlphaIsPremultiplied	
+CGBlt_copyBytes	0	5	func		
+CGBlt_fillBytes	0	5	func		
+CGColorCurveGetGamma	0	5	func		
+CGColorCurveRelease	0	5	func		
+CGColorNxMTransformGetTransform	0	5	func		
+CGColorSpaceContainsFlexGTCInfo	0	5	func		
+CGColorSpaceCreateConversionCurve	0	5	func		
+CGColorSpaceEqualToColorSpaceIgnoringRange	0	5	func		
+CGColorTRCGetGammaID	0	5	func		
+CGContextGetFillColorAsColor	0	5	func		
+CGIOSurfaceContextCreate	0	5	func		
+CGImageBlockSetGetComponentType	0	5	func		
+CGImageBlockSetGetPixelSize	0	5	func		
+CGImageGetMaskingColors	0	5	func		
+CGImageProviderGetComponentType	0	5	func		
+CGImageProviderGetSize	0	5	func		
+CGPDFPageCopyString	0	5	func		
+CGStyleGetData	0	5	func		
+CGStyleGetType	0	5	func		
+kCGColorSpaceUncalibratedRGB	0	5	str	kCGColorSpaceUncalibratedRGB	
+kCGImageBlockBaseAddressAlignmentRequest	0	5	str	kCGImageBlockBaseAddressAlignmentRequest	
+kCGImageBlockBytesPerRowAlignmentRequest	0	5	str	kCGImageBlockBytesPerRowAlignmentRequest	
+kCGImageBlockFormatBGRx8	0	5	str	kCGImageBlockFormatBGRx8	
+CGColorSpaceGetID	0	4	func		
+CGContextDelegateCreate	0	4	func		
+CGContextDelegateGetInfo	0	4	func		
+CGContextDelegateRelease	0	4	func		
+CGContextDrawImageFromRect	0	4	func		
+CGContextDrawPDFPageWithAnnotations	0	4	func		
+CGContextGetBlendMode	0	4	func		
+CGContextGetDefaultUserSpaceToDeviceSpaceTransform	0	4	func		
+CGContextGetGState	0	4	func		
+CGContextGetRenderingState	0	4	func		
+CGContextReplacePathWithShapePath	0	4	func		
+CGDataProviderCreateWithCopyOfData	0	4	func		
+CGDataProviderReleaseBytePtr	0	4	func		
+CGDataProviderRetainBytePtr	0	4	func		
+CGFontGetGlyphsForUnichars	0	4	func		
+CGFunctionEvaluate	0	4	func		
+CGGStateGetCTM	0	4	func		
+CGGStateGetFont	0	4	func		
+CGGStateGetFontSize	0	4	func		
+CGGStateGetLineJoin	0	4	func		
+CGGStateGetStyle	0	4	func		
+CGGStateRelease	0	4	func		
+CGGradientGetColorSpace	0	4	func		
+CGImageIsSubimage	0	4	func		
+CGImageProviderGetAlphaInfo	0	4	func		
+CGImageProviderRelease	0	4	func		
+CGImageSetHeadroom	0	4	func		
+CGImageTextureDataGetPixelFormat	0	4	func		
+CGImageTextureDataGetSize	0	4	func		
+CGImageTextureDataSupportsTiledLayout	0	4	func		
+CGPDFPageContainsWideGamutContent	0	4	func		
+CGPathApplyWithBlock2	0	4	func		
+CGPatternCreateWithImage2	0	4	func		
+CGPatternGetImage	0	4	func		
+CGRegionEnumeratorCreate	0	4	func		
+CGRegionEnumeratorGetNextRect	0	4	func		
+CGRegionEnumeratorRelease	0	4	func		
+CGRegionForwardEnumeratorMake	0	4	func		
+CGRenderingStateGetBaseCTM	0	4	func		
+CGSGetRegionData	0	4	func		
+CGSRegionIsEmpty	0	4	func		
+kCGImageBlockMarkAsReadOnlyRequest	0	4	str	kCGImageBlockMarkAsReadOnlyRequest	
+kCGImageProviderAlphaIsOne	0	4	str	kCGImageProviderAlphaIsOne	
+kCGWindowBounds	0	4	str	kCGWindowBounds	
+kCGWindowIsOnscreen	0	4	str	kCGWindowIsOnscreen	
+shape_free	0	4	func		
+shape_union	0	4	func		
+CGAccessSessionCreate	0	3	func		
+CGAccessSessionGetBytes	0	3	func		
+CGAccessSessionRelease	0	3	func		
+CGAffineTransformIsRectilinear	0	3	func		
+CGBitmapGetFastestAlignment	0	3	func		
+CGClipGetMask	0	3	func		
+CGClipGetMode	0	3	func		
+CGClipGetPath	0	3	func		
+CGClipGetRect	0	3	func		
+CGClipGetTextClipping	0	3	func		
+CGClipGetType	0	3	func		
+CGClipMaskGetImage	0	3	func		
+CGClipMaskGetMatrix	0	3	func		
+CGClipMaskGetRect	0	3	func		
+CGClipStackGetClipAtIndex	0	3	func		
+CGClipStackGetCount	0	3	func		
+CGClipStackGetIdentifier	0	3	func		
+CGClipStackGetRect	0	3	func		
+CGColorFunctionGetOutputRange	0	3	func		
+CGColorSpaceCopyFromIOSurface	0	3	func		
+CGColorSpaceCreateFromCICP	0	3	func		
+CGColorSpaceGetAlternateColorSpace	0	3	func		
+CGColorSpaceGetCICPInfo	0	3	func		
+CGColorSpaceGetMD5Digest	0	3	func		
+CGContextCreateWithDelegate	0	3	func		
+CGContextDelegateOperation	0	3	func		
+CGContextDelegateSetCallbacks	0	3	func		
+CGContextGetFontRenderingStyle	0	3	func		
+CGContextGetFontSize	0	3	func		
+CGContextGetStyle	0	3	func		
+CGContextSetAllowsDithering	0	3	func		
+CGContextSetTextGreekingThreshold	0	3	func		
+CGDashGetPattern	0	3	func		
+CGDataProviderGetSizeOfData	0	3	func		
+CGDisplayListCreate	0	3	func		
+CGDisplayListGetNumberOfEntries	0	3	func		
+CGEnterLockdownModeForPDF	0	3	func		
+CGFontGetVariationAxes	0	3	func		
+CGFontGetVariations	0	3	func		
+CGFunctionGetRangeDimension	0	3	func		
+CGFunctionIsIdentity	0	3	func		
+CGGStateGetAlpha	0	3	func		
+CGGStateGetClipStack	0	3	func		
+CGGStateGetCompositeOperation	0	3	func		
+CGGStateGetFillColor	0	3	func		
+CGGStateGetFontRenderingStyle	0	3	func		
+CGGStateGetLineCap	0	3	func		
+CGGStateGetLineDash	0	3	func		
+CGGStateGetMiterLimit	0	3	func		
+CGGStateGetPatternPhase	0	3	func		
+CGGStateGetShouldAntialias	0	3	func		
+CGGStateGetShouldDrawBitmapRuns	0	3	func		
+CGGStateGetSoftMask	0	3	func		
+CGGStateGetStrokeColor	0	3	func		
+CGGStateGetTextDrawingMode	0	3	func		
+CGGradientApplyWithBlock	0	3	func		
+CGGradientGetLocationCount	0	3	func		
+CGGradientUsesPremultipliedInterpolation	0	3	func		
+CGImageBlockSetGetRect	0	3	func		
+CGImageBlockSetRetain	0	3	func		
+CGImageGetContentAverageLightLevelNits	0	3	func		
+CGImageProviderCopyImageBlockSet	0	3	func		
+CGImageProviderCopyImageTextureData	0	3	func		
+CGImageProviderGetBitmapInfo	0	3	func		
+CGImageProviderGetInfo	0	3	func		
+CGImageProviderGetPixelSize	0	3	func		
+CGImageTextureDataGetNumberOfMipmaps	0	3	func		
+CGImageTextureDataRelease	0	3	func		
+CGPDFDocumentGetDataProvider	0	3	func		
+CGPathCreateEncodedData	0	3	func		
+CGPathCreateWithData	0	3	func		
+CGPathCreateWithUnevenCornersRoundedRect	0	3	func		
+CGPathGetNumberOfElements	0	3	func		
+CGPatternGetMatrix	0	3	func		
+CGPatternGetShading	0	3	func		
+CGPatternGetStep	0	3	func		
+CGPatternIsColored	0	3	func		
+CGPostError	0	3	func		
+CGRegionCreateCopy	0	3	func		
+CGRegionCreateIntersectionWithRegion	0	3	func		
+CGRegionCreateWithData	0	3	func		
+CGRegionEqualToRegion	0	3	func		
+CGRegionForwardEnumeratorGetNextRect	0	3	func		
+CGRegionGetBoundingBox	0	3	func		
+CGRegionIntersectsRegion	0	3	func		
+CGRegionIsValid	0	3	func		
+CGSBoundingShapeCreate	0	3	func		
+CGSBoundingShapeRelease	0	3	func		
+CGSDiffRegion	0	3	func		
+CGSNewRegionWithData	0	3	func		
+CGSoftMaskDelegateDrawSoftMask	0	3	func		
+CGSoftMaskGetBackground	0	3	func		
+CGSoftMaskGetBounds	0	3	func		
+CGSoftMaskGetMatrix	0	3	func		
+CGSoftMaskGetTransfer	0	3	func		
+CGStyleCreateFocusRingWithColor	0	3	func		
+CGStyleGetColor	0	3	func		
+CGTextClippingCreatePath	0	3	func		
+kCGApplyFlexLumaScaling	0	3	str	kCGApplyFlexLumaScaling	
+kCGColorSpaceDisplayP3_PQ_EOTF	0	3	str	kCGColorSpaceDisplayP3_PQ	
+kCGColorSpaceITUR_709_HLG	0	3	str	kCGColorSpaceITUR_709_HLG	
+kCGColorSpaceLinearITUR_2020	0	3	str	kCGColorSpaceLinearITUR_2020	
+kCGColorSpaceUncalibratedGray	0	3	str	kCGColorSpaceUncalibratedGray	
+kCGDisplayStreamColorSpace	0	3	str	kCGDisplayStreamColorSpace	
+kCGDisplayStreamMinimumFrameTime	0	3	str	kCGDisplayStreamMinimumFrameTime	
+kCGDisplayStreamQueueDepth	0	3	str	kCGDisplayStreamQueueDepth	
+kCGDisplayStreamShowCursor	0	3	str	kCGDisplayStreamShowCursor	
+kCGFlexGTCTargetHeadroom	0	3	str	kCGFlexGTCTargetHeadroom	
+kCGGradientInterpolatesPremultiplied	0	3	str	kCGGradientInterpolatesPremultiplied	
+kCGImageBlockColorSpaceRequest	0	3	str	kCGImageBlockColorSpaceRequest	
+kCGImageBlockTileRequest	0	3	str	kCGImageBlockTileRequest	
+kCGWindowName	0	3	str	kCGWindowName	
+kCGWindowRimDensity	0	3	str	com.apple.WindowShadowRimDensity	
+kCGWindowRimDensityActive	0	3	str	com.apple.WindowShadowRimDensityActive	
+kCGWindowRimDensityInactive	0	3	str	com.apple.WindowShadowRimDensityInactive	
+kCGWindowRimStyleHard	0	3	str	com.apple.WindowShadowRimStyleHard	
+kCGWindowRimStyleHardActive	0	3	str	com.apple.WindowShadowRimStyleHardActive	
+kCGWindowRimStyleHardInactive	0	3	str	com.apple.WindowShadowRimStyleHardInactive	
+kCGWindowShadowDensity	0	3	str	com.apple.WindowShadowDensity	
+kCGWindowShadowRadius	0	3	str	com.apple.WindowShadowRadius	
+kCGWindowShadowVerticalOffset	0	3	str	com.apple.WindowShadowVerticalOffset	
+kCGWindowShadowVerticalOffsetActive	0	3	str	com.apple.WindowShadowVerticalOffsetActive	
+kCGWindowShadowVerticalOffsetInactive	0	3	str	com.apple.WindowShadowVerticalOffsetInactive	
+shape_alloc_bounds	0	3	func		
+shape_bounds	0	3	func		
+shape_count	0	3	func		
+shape_empty	0	3	func		
+shape_enum_alloc	0	3	func		
+shape_enum_free	0	3	func		
+shape_enum_next	0	3	func		
+shape_is_empty	0	3	func		
+$sSo16CGMutablePathRefa12CoreGraphicsE14addRoundedRect2in11cornerWidth0J6Height9transformySo6CGRectV_AC7CGFloatVALSo17CGAffineTransformVtF	0	2	func		
+$sSo17CGAffineTransformVSE12CoreGraphicsMc	0	2	func		
+$sSo17CGAffineTransformVSe12CoreGraphicsMc	0	2	func		
+CGAccessSessionGetBytePointer	0	2	func		
+CGAccessSessionSkipForward	0	2	func		
+CGAffineTransformIsSingular	0	2	func		
+CGBitmapContextCreateForFlatteningImage	0	2	func		
+CGBitmapContextCreateWithCallbacks	0	2	func		
+CGClipGetShouldAntialias	0	2	func		
+CGClipGetStroke	0	2	func		
+CGClipStrokeGetLineWidth	0	2	func		
+CGColorConversionInfoIterateColorSpaceFunctionsWithCallbacks	0	2	func		
+CGColorCurveGetParameters	0	2	func		
+CGColorCurveMapValue	0	2	func		
+CGColorGetPatternBaseColor	0	2	func		
+CGColorMatrixConcat	0	2	func		
+CGColorSpaceAttachToIOSurface	0	2	func		
+CGColorSpaceCopyColorTable	0	2	func		
+CGColorSpaceGetConversionMatrix	0	2	func		
+CGColorSpaceGetHeadroomInfo	0	2	func		
+CGColorSpaceGetIdentifier	0	2	func		
+CGColorSpaceGetRenderingIntent	0	2	func		
+CGColorSpaceIsUncalibrated	0	2	func		
+CGColorTRCPureGammaOriginal	0	2	func		
+CGColorTransformConvertData	0	2	func		
+CGColorTransformRetain	0	2	func		
+CGContextDelegateBeginLayer	0	2	func		
+CGContextDelegateDrawGlyphs	0	2	func		
+CGContextDelegateDrawImage	0	2	func		
+CGContextDelegateDrawLayer	0	2	func		
+CGContextDelegateDrawPath	0	2	func		
+CGContextDelegateDrawRects	0	2	func		
+CGContextDelegateDrawShading	0	2	func		
+CGContextDelegateEndLayer	0	2	func		
+CGContextDelegateGetBounds	0	2	func		
+CGContextDelegateGetColorTransform	0	2	func		
+CGContextDelegateGetLayer	0	2	func		
+CGContextDelegateSetCallback	0	2	func		
+CGContextDrawImageWithOptions	0	2	func		
+CGContextDrawImages	0	2	func		
+CGContextDrawPDFPageWithOptions	0	2	func		
+CGContextDrawPatternCell	0	2	func		
+CGContextErase	0	2	func		
+CGContextGetAllowsDithering	0	2	func		
+CGContextGetCharacterSpacing	0	2	func		
+CGContextGetDeviceClipBoundingBox	0	2	func		
+CGContextGetFont	0	2	func		
+CGContextGetLineWidth	0	2	func		
+CGContextGetProperty	0	2	func		
+CGContextGetRenderingIntent	0	2	func		
+CGContextGetShouldAntialias	0	2	func		
+CGContextReplaceTopGState	0	2	func		
+CGContextResetCTM	0	2	func		
+CGContextResetState	0	2	func		
+CGContextSetProperty	0	2	func		
+CGContextSetShouldDrawBitmapRuns	0	2	func		
+CGContextSetSoftMask	0	2	func		
+CGDataProviderSetProperty	0	2	func		
+CGDisplayListEntryGetType	0	2	func		
+CGDisplayListEntryImageGetImage	0	2	func		
+CGDisplayListEnumerateEntriesWithOptions	0	2	func		
+CGDisplayListGetNumberOfEntriesOfType	0	2	func		
+CGEnterLockdownModeForFonts	0	2	func		
+CGFontCopyName	0	2	func		
+CGFontCopyURL	0	2	func		
+CGFontCreateWithVariations	0	2	func		
+CGFontGetGlyphAdvancesForStyle	0	2	func		
+CGFontGetGlyphIdentifiers	0	2	func		
+CGFontGetGlyphVerticalOffsets	0	2	func		
+CGFontGetGlyphsForCIDs	0	2	func		
+CGFontGetIdentifier	0	2	func		
+CGFontGetQuantizationLevelWithStyle	0	2	func		
+CGFontGetRegistryOrderingSupplement	0	2	func		
+CGFunctionGetDomain	0	2	func		
+CGGStateCreate	0	2	func		
+CGGStateCreateCopy	0	2	func		
+CGGStateGetEDRTargetHeadroom	0	2	func		
+CGGStateGetFontDilation	0	2	func		
+CGGStateGetFontSubpixelQuantizationLevel	0	2	func		
+CGGStateGetInterpolationQuality	0	2	func		
+CGGStateGetLineWidth	0	2	func		
+CGGStateSetCTM	0	2	func		
+CGGlyphLockAccessCustomized	0	2	func		
+CGGlyphLockCreate	0	2	func		
+CGGlyphLockGetQuantizationLevel	0	2	func		
+CGGlyphLockLockGlyphBitmaps	0	2	func		
+CGGlyphLockRelease	0	2	func		
+CGGlyphLockUnlock	0	2	func		
+CGGradientApply	0	2	func		
+CGGradientCreateWithColorComponentsAndOptions	0	2	func		
+CGGradientGetFunction	0	2	func		
+CGIOSurfaceContextCreateImageReference	0	2	func		
+CGImageBlockRelease	0	2	func		
+CGImageBlockSetGetColorSpace	0	2	func		
+CGImageCopyHeadroomFromOriginal	0	2	func		
+CGImageGetHeadroom	0	2	func		
+CGImageGetHeadroomInfo	0	2	func		
+CGImageGetMatte	0	2	func		
+CGImageGetOrientation	0	2	func		
+CGImageGetSizeAfterOrientation	0	2	func		
+CGImageGetTransformForOrientationAndSize	0	2	func		
+CGImageNotificationCenter	0	2	func		
+CGImageProviderGetProperty	0	2	func		
+CGImageProviderSetProperty	0	2	func		
+CGImageSetCachingFlags	0	2	func		
+CGImageSetContentAverageLightLevelNits	0	2	func		
+CGImageTextureDataCreate	0	2	func		
+CGImageTextureDataGetColorSpace	0	2	func		
+CGImageTextureDataGetDataWithBlock	0	2	func		
+CGImageTextureDataRetain	0	2	func		
+CGNotificationCenterAddCallback	0	2	func		
+CGPDFAnnotationGetCGPDFDictionary	0	2	func		
+CGPDFAnnotationIsPristine	0	2	func		
+CGPDFAnnotationIsVersioned	0	2	func		
+CGPDFDictionaryGetRect	0	2	func		
+CGPDFDocumentIsTaggedPDF	0	2	func		
+CGPDFDrawingContextCreateWithStream	0	2	func		
+CGPDFDrawingContextRelease	0	2	func		
+CGPDFFontCreateWithObject	0	2	func		
+CGPDFFontDescriptorGetFlags	0	2	func		
+CGPDFFontGetFont	0	2	func		
+CGPDFFontGetFontDescriptor	0	2	func		
+CGPDFFontRelease	0	2	func		
+CGPDFFormCreate	0	2	func		
+CGPDFFormGetBBox	0	2	func		
+CGPDFFormGetMatrix	0	2	func		
+CGPDFFormGetResources	0	2	func		
+CGPDFFormGetStream	0	2	func		
+CGPDFFormRelease	0	2	func		
+CGPDFPageLayoutGetAreaOfInterestAtPoint	0	2	func		
+CGPDFTaggedNodeRetain	0	2	func		
+CGPathGetNumberOfPoints	0	2	func		
+CGPathIsEllipse	0	2	func		
+CGPathIsEllipseWithTransform	0	2	func		
+CGPathIsLine	0	2	func		
+CGPathIsPrimitive	0	2	func		
+CGPathIsRectWithTransform	0	2	func		
+CGPathIsRoundedRectWithTransform	0	2	func		
+CGPatternGetBounds	0	2	func		
+CGPatternGetTiling	0	2	func		
+CGPatternGetType	0	2	func		
+CGRectApplyInverseAffineTransform	0	2	func		
+CGRegionContainsPoint	0	2	func		
+CGRegionContainsRect	0	2	func		
+CGRegionContainsRegion	0	2	func		
+CGRegionCopyData	0	2	func		
+CGRegionCreateByTransformingRegion	0	2	func		
+CGRegionCreateIntersectionWithRect	0	2	func		
+CGRegionCreateWithOffset	0	2	func		
+CGRegionCreateXORWithRegion	0	2	func		
+CGRegionEnumeratorCreateWithDirection	0	2	func		
+CGRegionForwardEnumeratorGetNextBounds	0	2	func		
+CGRegionGetTypeID	0	2	func		
+CGRegionIntersectsRect	0	2	func		
+CGRegionIsRect	0	2	func		
+CGRenderingStateGetAllowsAntialiasing	0	2	func		
+CGRenderingStateGetFontRenderingStyle	0	2	func		
+CGRenderingStateRelease	0	2	func		
+CGSBoundingShapeAddRegion	0	2	func		
+CGSBoundingShapeGetRegion	0	2	func		
+CGSBoundingShapeReset	0	2	func		
+CGSIntersectRegionWithRect	0	2	func		
+CGSNextPoint	0	2	func		
+CGSRegionPathEnumerator	0	2	func		
+CGSTransformRegion	0	2	func		
+CGShadingGetBackground	0	2	func		
+CGShadingGetBounds	0	2	func		
+CGShadingGetColorSpace	0	2	func		
+CGShadingGetDescriptor	0	2	func		
+CGShadingGetType	0	2	func		
+CGSoftMaskCreate	0	2	func		
+CGSoftMaskGetIdentifier	0	2	func		
+CGSoftMaskRelease	0	2	func		
+CGStyleCreateShadow2	0	2	func		
+CGStyleGetDrawOrdering	0	2	func		
+CGStyleGetIdentifier	0	2	func		
+kCGApplyReferenceWhiteToneMapping	0	2	str	kCGApplyReferenceWhiteToneMapping	
+kCGAutoBitDepthMax	0	2	str	kCGAutoBitDepthMax	
+kCGColorSpaceExtendedITUR_2020	0	2	str	kCGColorSpaceExtendedITUR_2020	
+kCGColorSpaceITUR_2020_sRGBGamma	0	2	str	kCGColorSpaceITUR_2020_sRGBGamma	
+kCGContentEDRStrength	0	2	str	kCGContentEDRStrength	
+kCGDataProviderHasHighLatency	0	2	str	kCGDataProviderHasHighLatency	
+kCGDisplayStreamPreserveAspectRatio	0	2	str	kCGDisplayStreamPreserveAspectRatio	
+kCGDisplayStreamYCbCrMatrix	0	2	str	kCGDisplayStreamYCbCrMatrix	
+kCGDrawPDFPageDrawAnnotationsOptionKey	0	2	str	kCGDrawPDFPageDrawAnnotationsOptionKey	
+kCGFontNameKeyUniqueID	0	2	str	kCGFontNameKeyUniqueID	
+kCGImageProviderAlphaIsNotPremultiplied	0	2	str	kCGImageProviderAlphaIsNotPremultiplied	
+kCGImageProviderBitmapInfo	0	2	str	kCGImageProviderBitmapInfo	
+kCGImageWillDeallocate	0	2	str	kCGImageWillDeallocate	
+kCGMenuBarDisplayIDKey	0	2	str	menuBarDisplayID	
+kCGMenuBarFlagsKey	0	2	str	menuBarFlags	
+kCGMenuBarMenuTitlesArrayKey	0	2	str	menuBarMenuTitlesArray	
+kCGMenuBarSpaceIDKey	0	2	str	menuBarSpaceID	
+kCGMenuBarStatusBarAvailableSpace	0	2	str	menuBarStatusBarAvailableSpace	
+kCGPDFContextDocumentID	0	2	str	CGPDFContextDocumentID	
+kCGPDFContextShouldOutputAllImagesAsJPEG	0	2	str	kCGPDFContextShouldOutputAllImagesAsJPEG	
+kCGPDFDocumentCreationDate	0	2	str	kCGPDFDocumentCreationDate	
+kCGPDFDocumentModificationDate	0	2	str	kCGPDFDocumentModificationDate	
+kCGPDFDocumentProducer	0	2	str	kCGPDFDocumentProducer	
+kCGRWTMEDRHeadroom	0	2	str	kCGRWTMEDRHeadroom	
+kCGRWTMSourcePeak	0	2	str	kCGRWTMSourcePeak	
+kCGRWTMVersion	0	2	str	kCGRWTMVersion	
+kCGSConnectionDefaultSpace	0	2	str	ConnectionDefaultSpace	
+kCGSConnectionIDKey	0	2	str	Connection ID	
+kCGSContextIDKey	0	2	str	Context ID	
+kCGSPackagesSpacesKey	0	2	str	Spaces	
+kCGSRoutingRecordsKey	0	2	str	Routing Records	
+kCGSSessionAuditIDKey	0	2	str	kCGSSessionAuditIDKey	
+kCGSSessionSecureInputPID	0	2	str	kCGSSessionSecureInputPID	
+kCGSUpdateIntervals	0	2	str	kCGSUpdateIntervals	
+kCGSUpdatePreparationInterval	0	2	str	kCGSUpdatePreparationInterval	
+kCGSUpdateRenderInterval	0	2	str	kCGSUpdateRenderInterval	
+kCGSVirtualDisplayInfoDictionary	0	2	str	com.apple.windowserver.virtualDisplayInfoDictionary	
+kCGSWindowDirtyRegion	0	2	data	00000000000000000000000000000000	
+kCGSWorkspaceIdentifierKey	0	2	str	uuid	
+kCGSWorkspaceLiveResizingKey	0	2	str	LiveResizing	
+kCGSWorkspaceManagedParentSpaceKey	0	2	str	ManagedSpaceID	
+kCGSWorkspaceSpaceIDKey	0	2	str	id64	
+kCGSWorkspaceTileLimitedClippingKey	0	2	str	TileLimitedClipping	
+kCGSWorkspaceWallSpaceKey	0	2	str	WallSpace	
+shape_copy	0	2	func		
+shape_difference	0	2	func		
+shape_intersect	0	2	func		
+$s12CoreGraphics14CGPathFillRuleO7evenOddyA2CmFWC	0	1	func		
+$s12CoreGraphics14CGPathFillRuleOSQAAMc	0	1	func		
+$sSo12CGContextRefa12CoreGraphicsE11setLineDash5phase7lengthsyAC7CGFloatV_SayAHGtF	0	1	func		
+$sSo12CGContextRefa12CoreGraphicsE4draw_2in2by7optionsSbSo07CGImageB0a_So6CGRectVSo13CGToneMappingVSo012CFDictionaryB0aSgtF	0	1	func		
+$sSo12CGContextRefa12CoreGraphicsE4fillyySaySo6CGRectVGF	0	1	func		
+$sSo17CGAffineTransformVSQ12CoreGraphicsMc	0	1	func		
+$sSo9CGPathRefa12CoreGraphicsE19componentsSeparated5usingSayABGAC0A8FillRuleO_tF	0	1	func		
+$sSo9CGPathRefa12CoreGraphicsE8contains_5using9transformSbSo7CGPointV_AC0A8FillRuleOSo17CGAffineTransformVtF	0	1	func		
+CGAccessSessionRewind	0	1	func		
+CGBitmapContextDelegateCreateWithDictionary	0	1	func		
+CGBitmapContextGetAlphaBytesPerRow	0	1	func		
+CGBitmapContextGetAlphaData	0	1	func		
+CGCFDictionaryGetFloatWithDefault	0	1	func		
+CGClipMaskGetBounds	0	1	func		
+CGClipStackCreateMutableCopy	0	1	func		
+CGClipStackGetBounds	0	1	func		
+CGClipStackIsInfinite	0	1	func		
+CGClipStackRelease	0	1	func		
+CGClipStrokeCreateStrokedPath	0	1	func		
+CGClipStrokeGetDash	0	1	func		
+CGClipStrokeGetLineCap	0	1	func		
+CGClipStrokeGetLineJoin	0	1	func		
+CGClipStrokeGetMatrix	0	1	func		
+CGClipStrokeGetMiterLimit	0	1	func		
+CGColorCodeFragmentGetParametricConversion	0	1	func		
+CGColorCodeFragmentGetParametricCount	0	1	func		
+CGColorCodeFragmentGetTextureGridPoints	0	1	func		
+CGColorConversionInfoIterateColorSpaceFunctionsWithCallbacksAndOptions	0	1	func		
+CGColorCurveEqualToGammaCurve	0	1	func		
+CGColorCurveGetTRC	0	1	func		
+CGColorFunctionGetInputRange	0	1	func		
+CGColorFunctionGetProperties	0	1	func		
+CGColorGetIdentifier	0	1	func		
+CGColorMatrixGetTypeID	0	1	func		
+CGColorMatrixIsIdentity	0	1	func		
+CGColorNxMTransformGetTypeID	0	1	func		
+CGColorSpaceCopyFlexGTCInfo	0	1	func		
+CGColorSpaceCopyICCProfileASCIIDescriptionString	0	1	func		
+CGColorSpaceCreateDeviceN	0	1	func		
+CGColorSpaceCreateDisplayRGB	0	1	func		
+CGColorSpaceCreateDisplayRGBWithID	0	1	func		
+CGColorSpaceGetCalibratedGrayData	0	1	func		
+CGColorSpaceGetCalibratedRGBData	0	1	func		
+CGColorSpaceGetLabData	0	1	func		
+CGColorTRCGetTypeID	0	1	func		
+CGColorTransformConvertComponentData	0	1	func		
+CGColorTransformCreateLookupTextureCodeFragment	0	1	func		
+CGContentToneMappingInfoCreateDictionary	0	1	func		
+CGContextCopyTopGState	0	1	func		
+CGContextCreate	0	1	func		
+CGContextCreateWithDelegateAndInfo	0	1	func		
+CGContextDelegateCreateFilter	0	1	func		
+CGContextDelegateDrawConicGradient	0	1	func		
+CGContextDelegateDrawDisplayList	0	1	func		
+CGContextDelegateDrawImageFromRect	0	1	func		
+CGContextDelegateDrawImages	0	1	func		
+CGContextDelegateDrawLinearGradient	0	1	func		
+CGContextDelegateDrawLines	0	1	func		
+CGContextDelegateDrawPathDirect	0	1	func		
+CGContextDelegateDrawRadialGradient	0	1	func		
+CGContextDelegateDrawWindowContents	0	1	func		
+CGContextDelegateFinalize	0	1	func		
+CGContextDelegateGetCallback	0	1	func		
+CGContextDelegateGetNext	0	1	func		
+CGContextDelegateGetOwnerIdentity	0	1	func		
+CGContextDelegateGetTransform	0	1	func		
+CGContextDelegateImplementsCallback	0	1	func		
+CGContextDrawDisplayList	0	1	func		
+CGContextDrawPathDirect	0	1	func		
+CGContextGetDelegateInfo	0	1	func		
+CGContextGetFillColorSpace	0	1	func		
+CGContextGetFontAntialiasingStyle	0	1	func		
+CGContextGetLineCap	0	1	func		
+CGContextGetLineJoin	0	1	func		
+CGContextGetMiterLimit	0	1	func		
+CGContextGetPatternPhase	0	1	func		
+CGContextGetPixelAccess	0	1	func		
+CGContextGetShouldAntialiasFonts	0	1	func		
+CGContextGetShouldDrawBitmapRuns	0	1	func		
+CGContextGetSoftMask	0	1	func		
+CGContextGetStrokeColorAsColor	0	1	func		
+CGContextGetTextGreekingThreshold	0	1	func		
+CGContextHandleInvalid	0	1	func		
+CGContextSetDelegate	0	1	func		
+CGContextSetFontAntialiasingStyle	0	1	func		
+CGContextSetImageReplacer	0	1	func		
+CGContextSetStrokeAdjust	0	1	func		
+CGContextShowGlyphsAtPositionsWithString	0	1	func		
+CGContextValidate	0	1	func		
+CGDashRelease	0	1	func		
+CGDashRetain	0	1	func		
+CGDataProviderCreateMultiRangeDirectAccess	0	1	func		
+CGDataProviderGetBytePtr	0	1	func		
+CGDataProviderGetBytes	0	1	func		
+CGDataProviderGetBytesAtPosition	0	1	func		
+CGDataProviderGetBytesInRanges	0	1	func		
+CGDataProviderGetProperty	0	1	func		
+CGDataProviderRewind	0	1	func		
+CGDataProviderUngetBytePtr	0	1	func		
+CGDefaultsGetBoolean	0	1	func		
+CGDisplayListCreateCopy	0	1	func		
+CGDisplayListEntryGetBoundingBox	0	1	func		
+CGDisplayListEntryGlyphsCopyGlyphs	0	1	func		
+CGDisplayListEntryGlyphsCopyPositions	0	1	func		
+CGDisplayListEntryGlyphsGetCTM	0	1	func		
+CGDisplayListEntryGlyphsGetCount	0	1	func		
+CGDisplayListEntryGlyphsGetFTM	0	1	func		
+CGDisplayListEntryGlyphsGetFont	0	1	func		
+CGDisplayListEntryGlyphsGetScale	0	1	func		
+CGDisplayListEntryPathGetPath	0	1	func		
+CGDisplayListEntryStateGetStrokeColor	0	1	func		
+CGDisplayListGetBoundingBox	0	1	func		
+CGDisplayListGetContentHeadroom	0	1	func		
+CGDisplayListIsEqualToDisplayList	0	1	func		
+CGDisplayListReset	0	1	func		
+CGDisplayListRetain	0	1	func		
+CGDisplayListSerializeToURL	0	1	func		
+CGFloatNearlyEqualToFloat	0	1	func		
+CGFontCopyCharacterSet	0	1	func		
+CGFontCopyFamilyName	0	1	func		
+CGFontCreateFontSubset	0	1	func		
+CGFontCreateFontsFromData	0	1	func		
+CGFontCreateFontsWithURL	0	1	func		
+CGFontCreateWithName	0	1	func		
+CGFontCreateWithParserFont	0	1	func		
+CGFontCreateWithPathAndName	0	1	func		
+CGFontDBGetLocal	0	1	func		
+CGFontDBPurgeAllFonts	0	1	func		
+CGFontDefaultAllowsFontSmoothing	0	1	func		
+CGFontDefaultGetAntialiasingStyle	0	1	func		
+CGFontDefaultGetSmoothingStyle	0	1	func		
+CGFontGetDescriptor	0	1	func		
+CGFontGetDilationParameters	0	1	func		
+CGFontGetFontSubsetFormat	0	1	func		
+CGFontGetGlyphBBoxesForStyle	0	1	func		
+CGFontGetGlyphVerticalAdvances	0	1	func		
+CGFontGetHMetrics	0	1	func		
+CGFontGetMaxUnichars	0	1	func		
+CGFontGetPostScriptName	0	1	func		
+CGFontGetProperty	0	1	func		
+CGFontGetUnderlinePosition	0	1	func		
+CGFontGetUnderlineThickness	0	1	func		
+CGFontGetUnicharsForGlyph	0	1	func		
+CGFontGetVMetrics	0	1	func		
+CGFontIndexMapAddIndexes	0	1	func		
+CGFontIndexMapCreate	0	1	func		
+CGFontIndexMapGetValue	0	1	func		
+CGFontIndexMapGetValues	0	1	func		
+CGFontIndexMapRelease	0	1	func		
+CGFontIndexSetAddIndexes	0	1	func		
+CGFontIndexSetCreate	0	1	func		
+CGFontIndexSetGetCount	0	1	func		
+CGFontIndexSetGetIndexes	0	1	func		
+CGFontIndexSetGetName	0	1	func		
+CGFontIndexSetRelease	0	1	func		
+CGFontIsBitmapOnly	0	1	func		
+CGFontIsFixedPitch	0	1	func		
+CGFontNameTableCopyLocales	0	1	func		
+CGFontNameTableCopyNameForLocaleIdentifier	0	1	func		
+CGFontNameTableCopyRootName	0	1	func		
+CGFontNameTableCreate	0	1	func		
+CGFontNameTableRelease	0	1	func		
+CGFontQuantumZero	0	1	func		
+CGFontRenderingGetCustomAntialiasingStyle	0	1	func		
+CGFontURLCreate	0	1	func		
+CGFunctionGetDomainDimension	0	1	func		
+CGGStateGetAdjustedLineWidth	0	1	func		
+CGGStateGetClipBoundingBox	0	1	func		
+CGGStateGetContentToneMappingInfo	0	1	func		
+CGGStateGetFlatness	0	1	func		
+CGGStateGetFontSmoothingBackgroundColor	0	1	func		
+CGGStateGetLineWidthThreshold	0	1	func		
+CGGStateGetStrokeAdjust	0	1	func		
+CGGStateGetStrokeParameters	0	1	func		
+CGGStateResetClip	0	1	func		
+CGGStateRetain	0	1	func		
+CGGStateSetAlpha	0	1	func		
+CGGStateSetCompositeOperation	0	1	func		
+CGGStateSetFillColor	0	1	func		
+CGGStateSetSoftMask	0	1	func		
+CGGStateSetStrokeColor	0	1	func		
+CGGStateSetStyle	0	1	func		
+CGGetMD5DigestOfBytes	0	1	func		
+CGGradientCreateWithColorsAndOptions	0	1	func		
+CGGradientGetIdentifier	0	1	func		
+CGIOSurfaceContextCreateWithOptions	0	1	func		
+CGIOSurfaceContextGetColorSpace	0	1	func		
+CGImageBlockGetBitmapInfo	0	1	func		
+CGImageBlockSetCreateWithType	0	1	func		
+CGImageBlockSetGetProperty	0	1	func		
+CGImageBlockSetGetSize	0	1	func		
+CGImageBlockSetSetProperty	0	1	func		
+CGImageCreateCopyWithClipPath	0	1	func		
+CGImageCreateMaskFromAlpha	0	1	func		
+CGImageCreateWithMaskAndMatte	0	1	func		
+CGImageDumpToFile	0	1	func		
+CGImageEPSRepGetAlternateImage	0	1	func		
+CGImageGetCachingFlags	0	1	func		
+CGImageGetClipPath	0	1	func		
+CGImageGetEPSRep	0	1	func		
+CGImageIOSurfaceSetCreate	0	1	func		
+CGImageIsOptimizedForSharing	0	1	func		
+CGImageProviderGetCallbackVersion	0	1	func		
+CGImageProviderGetContentAverageLightLevelNits	0	1	func		
+CGImageProviderGetContentHeadroom	0	1	func		
+CGImageProviderRetain	0	1	func		
+CGImageProviderSetContentAverageLightLevelNits	0	1	func		
+CGImageProviderSetContentHeadroom	0	1	func		
+CGImageSetSharedIdentifier	0	1	func		
+CGImageSurfaceSetGetIOSurface	0	1	func		
+CGImageTextureDataGetNumberOfFaces	0	1	func		
+CGImageTextureDataGetOffsetWithBlock	0	1	func		
+CGImageTextureDataIsCompressed	0	1	func		
+CGMetalContextGetColorSpace	0	1	func		
+CGNotificationCenterRemoveCallback	0	1	func		
+CGPDFAnnotationCreate	0	1	func		
+CGPDFAnnotationGetType	0	1	func		
+CGPDFAnnotationSetAnnotationForKey	0	1	func		
+CGPDFAnnotationSetBurnIn	0	1	func		
+CGPDFAppenderCreateCFObject	0	1	func		
+CGPDFArchiveAddSelection	0	1	func		
+CGPDFArchiveCreate	0	1	func		
+CGPDFArchiveGetHTML	0	1	func		
+CGPDFArchiveGetPlainText	0	1	func		
+CGPDFArchiveGetRTFDData	0	1	func		
+CGPDFArchiveGetStructuredString	0	1	func		
+CGPDFArchiveGetWebArchiveData	0	1	func		
+CGPDFArchiveRelease	0	1	func		
+CGPDFArchiveRetain	0	1	func		
+CGPDFArrayRelease	0	1	func		
+CGPDFArrayRetain	0	1	func		
+CGPDFContextAddAnnotation	0	1	func		
+CGPDFContextAddCatalogEntry	0	1	func		
+CGPDFContextAddInfoEntry	0	1	func		
+CGPDFContextIsValidPassword	0	1	func		
+CGPDFContextSetIDTree	0	1	func		
+CGPDFContextSetParentTree	0	1	func		
+CGPDFContextSetRedactionPath	0	1	func		
+CGPDFDictionaryEnumerateKeysAndValues	0	1	func		
+CGPDFDictionaryGetObjectReference	0	1	func		
+CGPDFDictionaryGetUnresolvedObject	0	1	func		
+CGPDFDocumentAppendDocumentInfo	0	1	func		
+CGPDFDocumentAppendMetadata	0	1	func		
+CGPDFDocumentAuthenticateOwnerPassword	0	1	func		
+CGPDFDocumentAuthenticateUserPassword	0	1	func		
+CGPDFDocumentCopyEncryptionKey	0	1	func		
+CGPDFDocumentCopyHashedOwnerPassword	0	1	func		
+CGPDFDocumentCopyHashedUserPassword	0	1	func		
+CGPDFDocumentCopyInfoDictionary	0	1	func		
+CGPDFDocumentCopyPage	0	1	func		
+CGPDFDocumentCopyToConsumerWithChanges	0	1	func		
+CGPDFDocumentCreateLinearizedRangesForPage	0	1	func		
+CGPDFDocumentEnableMRUMode	0	1	func		
+CGPDFDocumentEnableTaggedStructureSerialization	0	1	func		
+CGPDFDocumentExchangePagesAtIndices	0	1	func		
+CGPDFDocumentGetDestination	0	1	func		
+CGPDFDocumentGetEncryptMetadata	0	1	func		
+CGPDFDocumentGetEncryptionVersion	0	1	func		
+CGPDFDocumentGetPageNoCreate	0	1	func		
+CGPDFDocumentGetPageNumberForPageDictionary	0	1	func		
+CGPDFDocumentGetRawPermissions	0	1	func		
+CGPDFDocumentGetXRef	0	1	func		
+CGPDFDocumentInsertPageAtIndex	0	1	func		
+CGPDFDocumentIsLinearized	0	1	func		
+CGPDFDocumentRemovePageAtIndex	0	1	func		
+CGPDFDrawingContextDraw	0	1	func		
+CGPDFDrawingContextDrawWithContentTypes	0	1	func		
+CGPDFGStateConcatCTM	0	1	func		
+CGPDFGStateGetCTM	0	1	func		
+CGPDFLayoutBufferUnicodeAndBoundsForRange	0	1	func		
+CGPDFLayoutCreateAttributedStringForRanges	0	1	func		
+CGPDFLayoutCreateDirectionalSelection	0	1	func		
+CGPDFLayoutCreateSelectionAtPoint	0	1	func		
+CGPDFLayoutCreateSelectionAtPointWithOptions	0	1	func		
+CGPDFLayoutCreateSelectionBetweenPoints	0	1	func		
+CGPDFLayoutCreateSelectionBetweenPointsWithOptions	0	1	func		
+CGPDFLayoutCreateSelectionBetweenRangeAndPoint	0	1	func		
+CGPDFLayoutCreateSelectionContainingSelection	0	1	func		
+CGPDFLayoutCreateSelectionForEntireLayout	0	1	func		
+CGPDFLayoutCreateSelectionForIntersectingRect	0	1	func		
+CGPDFLayoutCreateSelectionForIntersectingRectWithOptions	0	1	func		
+CGPDFLayoutCreateSelectionForPath	0	1	func		
+CGPDFLayoutCreateSelectionForQuadPoints	0	1	func		
+CGPDFLayoutCreateSelectionForRange	0	1	func		
+CGPDFLayoutCreateSelectionForRect	0	1	func		
+CGPDFLayoutCreateSelectionForStringRange	0	1	func		
+CGPDFLayoutCreateSelectionFromIndexToPoint	0	1	func		
+CGPDFLayoutCreateSelectionFromPointToIndex	0	1	func		
+CGPDFLayoutCreateSelectionFromPointWithOptions	0	1	func		
+CGPDFLayoutCreateSelectionToPointWithOptions	0	1	func		
+CGPDFLayoutCreateString	0	1	func		
+CGPDFLayoutCreateStringForRanges	0	1	func		
+CGPDFLayoutDebugLineElement	0	1	func		
+CGPDFLayoutGetBoundsForTextRange	0	1	func		
+CGPDFLayoutGetCGFont	0	1	func		
+CGPDFLayoutGetCharacterAnchorY	0	1	func		
+CGPDFLayoutGetCharacterBBox	0	1	func		
+CGPDFLayoutGetCharacterBounds	0	1	func		
+CGPDFLayoutGetCharacterMarker	0	1	func		
+CGPDFLayoutGetCharacterRotation	0	1	func		
+CGPDFLayoutGetCharacterUnicode	0	1	func		
+CGPDFLayoutGetGlyph	0	1	func		
+CGPDFLayoutGetLineRangesForTextRange	0	1	func		
+CGPDFLayoutGetNumberOfTextElements	0	1	func		
+CGPDFLayoutGetOffsetInLine	0	1	func		
+CGPDFLayoutGetPage	0	1	func		
+CGPDFLayoutGetRectForTextRange	0	1	func		
+CGPDFLayoutGetRootNode	0	1	func		
+CGPDFLayoutGetRootTaggedNode	0	1	func		
+CGPDFLayoutGetTextMatrix	0	1	func		
+CGPDFLayoutGetTypeID	0	1	func		
+CGPDFLayoutHasRTL	0	1	func		
+CGPDFLayoutIntersectionPoint	0	1	func		
+CGPDFLayoutIsAttachmentCharacter	0	1	func		
+CGPDFLayoutIsWhiteSpaceCharacter	0	1	func		
+CGPDFLayoutRangeIsOfType	0	1	func		
+CGPDFLayoutRelease	0	1	func		
+CGPDFLayoutRetain	0	1	func		
+CGPDFLayoutSetHasRTL	0	1	func		
+CGPDFNameCreate	0	1	func		
+CGPDFNodeClipCreatePath	0	1	func		
+CGPDFNodeClipGetNextClip	0	1	func		
+CGPDFNodeClipIsEvenOdd	0	1	func		
+CGPDFNodeCompareReadingOrder	0	1	func		
+CGPDFNodeCreateImage	0	1	func		
+CGPDFNodeCreateIteratorToNode	0	1	func		
+CGPDFNodeCreateShapePath	0	1	func		
+CGPDFNodeDrawInContext	0	1	func		
+CGPDFNodeGetAncestorOfType	0	1	func		
+CGPDFNodeGetAncestorOfTypeAndSubType	0	1	func		
+CGPDFNodeGetBackgroundColor	0	1	func		
+CGPDFNodeGetBaseline	0	1	func		
+CGPDFNodeGetBounds	0	1	func		
+CGPDFNodeGetCGPDFAnnotation	0	1	func		
+CGPDFNodeGetChild	0	1	func		
+CGPDFNodeGetChildCount	0	1	func		
+CGPDFNodeGetChildIndex	0	1	func		
+CGPDFNodeGetClip	0	1	func		
+CGPDFNodeGetContentNodeAtPoint	0	1	func		
+CGPDFNodeGetContentRect	0	1	func		
+CGPDFNodeGetFirstDescendantOfType	0	1	func		
+CGPDFNodeGetFromID	0	1	func		
+CGPDFNodeGetHitTestRect	0	1	func		
+CGPDFNodeGetID	0	1	func		
+CGPDFNodeGetInlineNode	0	1	func		
+CGPDFNodeGetItemMarkerPrefixRange	0	1	func		
+CGPDFNodeGetItemMarkerRange	0	1	func		
+CGPDFNodeGetItemMarkerSuffixRange	0	1	func		
+CGPDFNodeGetItemParagraphCount	0	1	func		
+CGPDFNodeGetLastDescendantOfType	0	1	func		
+CGPDFNodeGetLayout	0	1	func		
+CGPDFNodeGetListFirstItemNumber	0	1	func		
+CGPDFNodeGetListFirstParagraph	0	1	func		
+CGPDFNodeGetListItemCount	0	1	func		
+CGPDFNodeGetListStyle	0	1	func		
+CGPDFNodeGetNodeAfter	0	1	func		
+CGPDFNodeGetNodeAfterPoint	0	1	func		
+CGPDFNodeGetNodeBefore	0	1	func		
+CGPDFNodeGetNodeContainingPoint	0	1	func		
+CGPDFNodeGetNodeContainingTextRange	0	1	func		
+CGPDFNodeGetNodeFollowingTextIndex	0	1	func		
+CGPDFNodeGetNodePrecedingTextIndex	0	1	func		
+CGPDFNodeGetNodeRangeBetweenPoints	0	1	func		
+CGPDFNodeGetNodeRangeFromIndexToPoint	0	1	func		
+CGPDFNodeGetParagraphLinks	0	1	func		
+CGPDFNodeGetParent	0	1	func		
+CGPDFNodeGetPreformattedWidthUnit	0	1	func		
+CGPDFNodeGetRotation	0	1	func		
+CGPDFNodeGetSectionBackgroundColor	0	1	func		
+CGPDFNodeGetShapeFillColor	0	1	func		
+CGPDFNodeGetShapeLineCap	0	1	func		
+CGPDFNodeGetShapeLineJoin	0	1	func		
+CGPDFNodeGetShapeLineWidth	0	1	func		
+CGPDFNodeGetShapeMiterLimit	0	1	func		
+CGPDFNodeGetShapeStrokeColor	0	1	func		
+CGPDFNodeGetSubType	0	1	func		
+CGPDFNodeGetTableBackgroundColor	0	1	func		
+CGPDFNodeGetTableCellBackgroundColor	0	1	func		
+CGPDFNodeGetTableCellBorderBounds	0	1	func		
+CGPDFNodeGetTableCellBorderColor	0	1	func		
+CGPDFNodeGetTableCellColumnSpan	0	1	func		
+CGPDFNodeGetTableCellRowSpan	0	1	func		
+CGPDFNodeGetTableColumnCount	0	1	func		
+CGPDFNodeGetTableColumnDividerPositions	0	1	func		
+CGPDFNodeGetTableGraphicNodeCount	0	1	func		
+CGPDFNodeGetTableGraphicNodes	0	1	func		
+CGPDFNodeGetTableHasHeaderRow	0	1	func		
+CGPDFNodeGetTableRowCount	0	1	func		
+CGPDFNodeGetTableRowDividerPositions	0	1	func		
+CGPDFNodeGetTextIndexAfterPoint	0	1	func		
+CGPDFNodeGetTextIndexBeforePoint	0	1	func		
+CGPDFNodeGetTextRange	0	1	func		
+CGPDFNodeGetTextRangeIncludingWhitespace	0	1	func		
+CGPDFNodeGetType	0	1	func		
+CGPDFNodeGetUserNode	0	1	func		
+CGPDFNodeGetZ	0	1	func		
+CGPDFNodeIsAfterPoint	0	1	func		
+CGPDFNodeIsAncestorOfNode	0	1	func		
+CGPDFNodeIsEvenOddShape	0	1	func		
+CGPDFNodeIsGraphic	0	1	func		
+CGPDFNodeIsHeading	0	1	func		
+CGPDFNodeIsHitByPoint	0	1	func		
+CGPDFNodeIsInlineContainer	0	1	func		
+CGPDFNodeIsLineBreakAfter	0	1	func		
+CGPDFNodeIsPreformatted	0	1	func		
+CGPDFNodeIteratorNextNode	0	1	func		
+CGPDFNodeIteratorRelease	0	1	func		
+CGPDFNodeIteratorRestart	0	1	func		
+CGPDFNodeIteratorRetain	0	1	func		
+CGPDFNodeLoadPaths	0	1	func		
+CGPDFNodeMap	0	1	func		
+CGPDFNodePrint	0	1	func		
+CGPDFNodePurgePaths	0	1	func		
+CGPDFNodeRelease	0	1	func		
+CGPDFNodeRetain	0	1	func		
+CGPDFNodeSetCGPDFAnnotation	0	1	func		
+CGPDFNodeTypeGetIndex	0	1	func		
+CGPDFPageAddAnnotation	0	1	func		
+CGPDFPageCopyBackgroundColorHint	0	1	func		
+CGPDFPageCopyPageLabel	0	1	func		
+CGPDFPageCopyPageLayout	0	1	func		
+CGPDFPageCopyRootTaggedNode	0	1	func		
+CGPDFPageCreateWithImage	0	1	func		
+CGPDFPageEnumerateAnnotations	0	1	func		
+CGPDFPageGetLayout	0	1	func		
+CGPDFPageGetThumbnail	0	1	func		
+CGPDFPageInsertTableDescriptions	0	1	func		
+CGPDFPageLayoutCopyTableAtPoint	0	1	func		
+CGPDFPageLayoutEnumerateLineRects	0	1	func		
+CGPDFPageLayoutGetCharacterPreciseBoundingBoxes	0	1	func		
+CGPDFPageLayoutGetCharacterSelectionBoundingBox	0	1	func		
+CGPDFPageLayoutGetCharacterSelectionBoundingBoxes	0	1	func		
+CGPDFPageLayoutGetColumnBoundsAtPointWithCompletion	0	1	func		
+CGPDFPageLayoutGetNumberOfCharacterBoundingBoxes	0	1	func		
+CGPDFPageLayoutGetStringRangeIndexNearestPoint	0	1	func		
+CGPDFPageLayoutGetTextRangeIndexAtPoint	0	1	func		
+CGPDFPageLayoutRelease	0	1	func		
+CGPDFPageLayoutTableCellGetBounds	0	1	func		
+CGPDFPageLayoutTableCellGetIndex	0	1	func		
+CGPDFPageLayoutTableCellTextRange	0	1	func		
+CGPDFPageLayoutTableCopyCellAtPoint	0	1	func		
+CGPDFPageLayoutTableGetID	0	1	func		
+CGPDFPageRemoveAnnotation	0	1	func		
+CGPDFPageRemoveLayout	0	1	func		
+CGPDFPageRemoveProperty	0	1	func		
+CGPDFPageSetBoxRect	0	1	func		
+CGPDFPageSetExtraContentStream	0	1	func		
+CGPDFPageSetLayout	0	1	func		
+CGPDFPageSetProperty	0	1	func		
+CGPDFPageSetRotationAngle	0	1	func		
+CGPDFPageSortAnnotations	0	1	func		
+CGPDFPageSubstituteAnnotationDictionary	0	1	func		
+CGPDFRStateCreate	0	1	func		
+CGPDFRStateCreateCopy	0	1	func		
+CGPDFRStateGRestore	0	1	func		
+CGPDFRStateGSave	0	1	func		
+CGPDFRStateGetGState	0	1	func		
+CGPDFRStateRelease	0	1	func		
+CGPDFSelectionAddSelection	0	1	func		
+CGPDFSelectionBufferUnicodeAndCharacterBounds	0	1	func		
+CGPDFSelectionCreateAtPoint	0	1	func		
+CGPDFSelectionCreateAtPointWithOptions	0	1	func		
+CGPDFSelectionCreateAttributedString	0	1	func		
+CGPDFSelectionCreateBetweenPoints	0	1	func		
+CGPDFSelectionCreateBetweenPointsWithOptions	0	1	func		
+CGPDFSelectionCreateBetweenPointsWithOptionsAndClampedRange	0	1	func		
+CGPDFSelectionCreateBetweenRangeAndPoint	0	1	func		
+CGPDFSelectionCreateContainingSelection	0	1	func		
+CGPDFSelectionCreateDirectionalSelection	0	1	func		
+CGPDFSelectionCreateForEntirePage	0	1	func		
+CGPDFSelectionCreateForQuadPoints	0	1	func		
+CGPDFSelectionCreateForRange	0	1	func		
+CGPDFSelectionCreateForStringRange	0	1	func		
+CGPDFSelectionCreateForTable	0	1	func		
+CGPDFSelectionCreateFromIndexToPoint	0	1	func		
+CGPDFSelectionCreateFromPoint	0	1	func		
+CGPDFSelectionCreateFromPointToIndex	0	1	func		
+CGPDFSelectionCreateFromPointWithOptions	0	1	func		
+CGPDFSelectionCreateFromSelection	0	1	func		
+CGPDFSelectionCreateInPath	0	1	func		
+CGPDFSelectionCreateInRect	0	1	func		
+CGPDFSelectionCreateIntersectingRect	0	1	func		
+CGPDFSelectionCreateSelectionsByLine	0	1	func		
+CGPDFSelectionCreateString	0	1	func		
+CGPDFSelectionCreateToPoint	0	1	func		
+CGPDFSelectionCreateToPointWithOptions	0	1	func		
+CGPDFSelectionEnumerateRectsAndTransforms	0	1	func		
+CGPDFSelectionEqualToSelection	0	1	func		
+CGPDFSelectionExtendAtEnd	0	1	func		
+CGPDFSelectionExtendAtStart	0	1	func		
+CGPDFSelectionGetBounds	0	1	func		
+CGPDFSelectionGetCGFontAtIndex	0	1	func		
+CGPDFSelectionGetClientProperty	0	1	func		
+CGPDFSelectionGetContentRect	0	1	func		
+CGPDFSelectionGetEndCursorXPosition	0	1	func		
+CGPDFSelectionGetEndIndex	0	1	func		
+CGPDFSelectionGetFirstIndex	0	1	func		
+CGPDFSelectionGetGlyphAtIndex	0	1	func		
+CGPDFSelectionGetLastIndex	0	1	func		
+CGPDFSelectionGetLength	0	1	func		
+CGPDFSelectionGetNumberOfRectsAndTransforms	0	1	func		
+CGPDFSelectionGetNumberOfStringRanges	0	1	func		
+CGPDFSelectionGetNumberOfTableRectsAndTransforms	0	1	func		
+CGPDFSelectionGetNumberOfTextRanges	0	1	func		
+CGPDFSelectionGetPage	0	1	func		
+CGPDFSelectionGetRangeForRectIndex	0	1	func		
+CGPDFSelectionGetRectAndTransform	0	1	func		
+CGPDFSelectionGetStartCursorXPosition	0	1	func		
+CGPDFSelectionGetStartIndex	0	1	func		
+CGPDFSelectionGetStringRange	0	1	func		
+CGPDFSelectionGetTableRectAndTransform	0	1	func		
+CGPDFSelectionGetTableSelectionRect	0	1	func		
+CGPDFSelectionGetTextMatrixAtIndex	0	1	func		
+CGPDFSelectionGetTextRange	0	1	func		
+CGPDFSelectionGetType	0	1	func		
+CGPDFSelectionGetTypeID	0	1	func		
+CGPDFSelectionIsEmpty	0	1	func		
+CGPDFSelectionIsOfType	0	1	func		
+CGPDFSelectionIsStandaloneGraphic	0	1	func		
+CGPDFSelectionIsWithinLayout	0	1	func		
+CGPDFSelectionIsWithinParagraph	0	1	func		
+CGPDFSelectionIsWord	0	1	func		
+CGPDFSelectionRelease	0	1	func		
+CGPDFSelectionRetain	0	1	func		
+CGPDFSelectionSetClientProperty	0	1	func		
+CGPDFSelectionSetIsTextSelection	0	1	func		
+CGPDFSelectionSubtractSelection	0	1	func		
+CGPDFSourceRead	0	1	func		
+CGPDFSourceRelease	0	1	func		
+CGPDFStringRelease	0	1	func		
+CGPDFStringRetain	0	1	func		
+CGPDFTaggedNodeCreateAttributedStringForStringRange	0	1	func		
+CGPDFTaggedNodeCreateCopyWithStringRange	0	1	func		
+CGPDFTaggedNodeCreateLineStringRanges	0	1	func		
+CGPDFTaggedNodeCreateLineStringRangesForStringRange	0	1	func		
+CGPDFTaggedNodeCreateString	0	1	func		
+CGPDFTaggedNodeCreateStringForStringRange	0	1	func		
+CGPDFTaggedNodeEnumerateChildren	0	1	func		
+CGPDFTaggedNodeGetActualText	0	1	func		
+CGPDFTaggedNodeGetAltText	0	1	func		
+CGPDFTaggedNodeGetBounds	0	1	func		
+CGPDFTaggedNodeGetBoundsForStringRange	0	1	func		
+CGPDFTaggedNodeGetChildAtIndex	0	1	func		
+CGPDFTaggedNodeGetChildCount	0	1	func		
+CGPDFTaggedNodeGetLanguageText	0	1	func		
+CGPDFTaggedNodeGetListStyle	0	1	func		
+CGPDFTaggedNodeGetNodeContainingPoint	0	1	func		
+CGPDFTaggedNodeGetNodeContainingTextRange	0	1	func		
+CGPDFTaggedNodeGetObjectReference	0	1	func		
+CGPDFTaggedNodeGetParagraphLinks	0	1	func		
+CGPDFTaggedNodeGetParent	0	1	func		
+CGPDFTaggedNodeGetStringRange	0	1	func		
+CGPDFTaggedNodeGetTableCellColumnSpan	0	1	func		
+CGPDFTaggedNodeGetTableCellRowSpan	0	1	func		
+CGPDFTaggedNodeGetTableColumnCount	0	1	func		
+CGPDFTaggedNodeGetTableRowCount	0	1	func		
+CGPDFTaggedNodeGetTextRange	0	1	func		
+CGPDFTaggedNodeGetTitleText	0	1	func		
+CGPDFTaggedNodeGetType	0	1	func		
+CGPDFTaggedNodeGetTypeName	0	1	func		
+CGPDFTaggedNodeIsFromTaggedStructure	0	1	func		
+CGPDFTaggedNodeIsImageFigure	0	1	func		
+CGPDFTaggedNodePrint	0	1	func		
+CGPDFTaggedNodeRelease	0	1	func		
+CGPDFTaggedNodeTextAttributeStrikethrough	0	1	data	7079ec42f87f00000000000000000000	
+CGPDFTaggedNodeTextAttributeUnderline	0	1	data	5079ec42f87f00007079ec42f87f0000	
+CGPDFTaggedNodeTypeGetName	0	1	func		
+CGPDFTaggedPagePropertiesCreate	0	1	func		
+CGPDFTaggedPagePropertiesGetStructureTree	0	1	func		
+CGPDFTaggedPagePropertiesRelease	0	1	func		
+CGPDFTaggedpagePropertiesGetStructureElementID	0	1	func		
+CGPDFXRefGetEntry	0	1	func		
+CGPathApplyDashedPath	0	1	func		
+CGPathApplyStrokedDashedPath	0	1	func		
+CGPathCreateCopyByRoundingCorners	0	1	func		
+CGPathCreateDashedPath	0	1	func		
+CGPathCreateStrokedPath	0	1	func		
+CGPathIntersectsPathUsingEvenOdd	0	1	func		
+CGPathIntersectsRect	0	1	func		
+CGPathIsArc	0	1	func		
+CGPathIsRegion	0	1	func		
+CGPathIsRoundedRect	0	1	func		
+CGPathIsUnevenCornersRoundedRectWithTransform	0	1	func		
+CGPatternCreateWithImage	0	1	func		
+CGPatternIsOpaque	0	1	func		
+CGPatternNotificationCenter	0	1	func		
+CGPointApplyInverseAffineTransform	0	1	func		
+CGRectIsIntegral	0	1	func		
+CGRegionCreateByScalingRegion	0	1	func		
+CGRegionCreateBySimplifyingRegion	0	1	func		
+CGRegionCreateWithBytes	0	1	func		
+CGRegionCreateWithInset	0	1	func		
+CGRegionGetDataBytePtr	0	1	func		
+CGRegionGetDataLength	0	1	func		
+CGRenderingStateCreate	0	1	func		
+CGRenderingStateCreateCopy	0	1	func		
+CGRenderingStateGetAllowedFontRenderingStyle	0	1	func		
+CGRenderingStateGetMaxInterpolationQuality	0	1	func		
+CGRenderingStateGetMinInterpolationQuality	0	1	func		
+CGRenderingStateRetain	0	1	func		
+CGRenderingStateSetBaseCTM	0	1	func		
+CGSBoundingShapeAdd	0	1	func		
+CGSBoundingShapeAddRect	0	1	func		
+CGSBoundingShapeGetBounds	0	1	func		
+CGSConvertRGB555toXRGB8888	0	1	func		
+CGSCopyRegion	0	1	func		
+CGSCreateRegionFromData	0	1	func		
+CGSGetRegionRectCount	0	1	func		
+CGSRectInRegion	0	1	func		
+CGSRegionCreateWithBoundingShape	0	1	func		
+CGSRegionFromBitmap	0	1	func		
+CGSRegionGetShape	0	1	func		
+CGSRegionIntersectsRect	0	1	func		
+CGSRegionIntersectsRegion	0	1	func		
+CGSRegionRetain	0	1	func		
+CGSRegionsEqual	0	1	func		
+CGShadingCreateConic	0	1	func		
+CGShadingDrawInContextDelegate	0	1	func		
+CGShadingGetIdentifier	0	1	func		
+CGSoftMaskRetain	0	1	func		
+CGStyleCreateShadowWithColor	0	1	func		
+IsCGPDFTaggedNodeTypeContent	0	1	func		
+IsCGPDFTaggedNodeTypeGroup	0	1	func		
+IsCGPDFTaggedNodeTypeHeader	0	1	func		
+IsCGPDFTaggedNodeTypeIllustration	0	1	func		
+IsCGPDFTaggedNodeTypeInline	0	1	func		
+IsCGPDFTaggedNodeTypeList	0	1	func		
+IsCGPDFTaggedNodeTypeRuby	0	1	func		
+IsCGPDFTaggedNodeTypeTable	0	1	func		
+OBJC_CLASS_$_CGRemotePDFServiceProxy	0	1	data	28baf645f87f00005829b145f87f0000	
+OBJC_CLASS_$_CGVirtualDisplay	0	1	data	88a5f645f87f00005829b145f87f0000	
+OBJC_CLASS_$_CGVirtualDisplayDescriptor	0	1	data	60a5f645f87f00005829b145f87f0000	
+OBJC_CLASS_$_CGVirtualDisplayMode	0	1	data	38a5f645f87f00005829b145f87f0000	
+OBJC_CLASS_$_CGVirtualDisplaySettings	0	1	data	10a5f645f87f00005829b145f87f0000	
+_CGHandleAssert	0	1	func		
+_CGSDebugOptionFlags_	0	1	data	00000000000000000000000000000000	
+_ZN5CGBufC1EP7CGImage	0	1	func		
+kCGApplyEXRToneMappingGamma	0	1	str	kCGApplyEXRToneMappingGamma	
+kCGColorSpaceCoreMedia709	0	1	str	kCGColorSpaceCoreMedia709	
+kCGColorSpaceExtendedRange	0	1	str	kCGColorSpaceExtendedRange	
+kCGColorSpaceITUR_2020_HLG	0	1	str	kCGColorSpaceITUR_2100_HLG	
+kCGColorSpaceITUR_2020_PQ_EOTF	0	1	str	kCGColorSpaceITUR_2100_PQ	
+kCGConstrainedDynamicRange	0	1	str	kCGConstrainedDynamicRange	
+kCGContentAverageLightLevel	0	1	str	kCGContentAverageLightLevel	
+kCGContextBoundingBox	0	1	str	kCGContextBoundingBox	
+kCGContextClear	0	1	str	kCGContextClear	
+kCGContextColorSpace	0	1	str	kCGContextColorSpace	
+kCGContextDeviceScale	0	1	str	kCGContextDeviceScale	
+kCGContextFlush	0	1	str	kCGContextFlush	
+kCGContextSynchronize	0	1	str	kCGContextSynchronize	
+kCGDataProviderIndeterminateSize	0	1	func		
+kCGDisplayBluePointXKey	0	1	str	DisplayBluePointX	
+kCGDisplayBluePointYKey	0	1	str	DisplayBluePointY	
+kCGDisplayBundleURLKey	0	1	str	DisplayBundleURL	
+kCGDisplayEDIDKey	0	1	str	IODisplayEDID	
+kCGDisplayFixedPixelFormatKey	0	1	str	DisplayFixedPixelFormat	
+kCGDisplayGreenPointXKey	0	1	str	DisplayGreenPointX	
+kCGDisplayGreenPointYKey	0	1	str	DisplayGreenPointY	
+kCGDisplayHorizontalImageSizeKey	0	1	str	DisplayHorizontalImageSize	
+kCGDisplayID	0	1	str	kCGDisplayID	
+kCGDisplayIsDigitalKey	0	1	str	IODisplayIsDigital	
+kCGDisplayIsVirtualDevice	0	1	str	kCGDisplayIsVirtualDevice	
+kCGDisplayListEvaluateShadingOnRecordingKey	0	1	str	evaluateShadingsOnRecord	
+kCGDisplayRedPointXKey	0	1	str	DisplayRedPointX	
+kCGDisplayRedPointYKey	0	1	str	DisplayRedPointY	
+kCGDisplayShowDuplicateLowResolutionModes	0	1	str	kCGDisplayResolution	
+kCGDisplayStreamDestinationRect	0	1	str	kCGDisplayStreamDestinationRect	
+kCGDisplayStreamSourceRect	0	1	str	kCGDisplayStreamSourceRect	
+kCGDisplayStreamYCbCrMatrix_ITU_R_601_4	0	1	str	ITU_R_601_4	
+kCGDisplayStreamYCbCrMatrix_ITU_R_709_2	0	1	str	ITU_R_709_2	
+kCGDisplayTypeKey	0	1	str	AppleDisplayType	
+kCGDisplayWeekOfManufactureKey	0	1	str	DisplayWeekManufacture	
+kCGDisplayWhitePointXKey	0	1	str	DisplayWhitePointX	
+kCGDisplayWhitePointYKey	0	1	str	DisplayWhitePointY	
+kCGDisplayYearOfManufactureKey	0	1	str	DisplayYearManufacture	
+kCGDrawPDFPageAllowUpscaleOptionKey	0	1	str	kCGDrawPDFPageAllowUpscaleOptionKey	
+kCGDrawPDFPageIsThumbnailOptionKey	0	1	str	kCGDrawPDFPageIsThumbnailOptionKey	
+kCGDrawPDFPageMaintainAspectRatioOptionKey	0	1	str	kCGDrawPDFPageMaintainAspectRatioOptionKey	
+kCGDrawPDFPageMatrixFilterOptionKey	0	1	str	kCGDrawPDFPageMatrixFilterOptionKey	
+kCGDrawPDFPageProgressCallbackOptionKey	0	1	str	kCGDrawPDFPageProgressCallbackOptionKey	
+kCGDrawPDFPageSourceRectOptionKey	0	1	str	kCGDrawPDFPageSourceRectOptionKey	
+kCGDrawPDFPageWhiteBackgroundOptionKey	0	1	str	kCGDrawPDFPageWhiteBackgroundOptionKey	
+kCGFontNameKeyCopyright	0	1	str	kCGFontNameKeyCopyright	
+kCGFontNameKeyDescription	0	1	str	kCGFontNameKeyDescription	
+kCGFontNameKeyDesigner	0	1	str	kCGFontNameKeyDesigner	
+kCGFontNameKeyDesignerURL	0	1	str	kCGFontNameKeyDesignerURL	
+kCGFontNameKeyFontFamily	0	1	str	kCGFontNameKeyFontFamily	
+kCGFontNameKeyFontSubfamily	0	1	str	kCGFontNameKeyFontSubfamily	
+kCGFontNameKeyFullName	0	1	str	kCGFontNameKeyFullName	
+kCGFontNameKeyLicense	0	1	str	kCGFontNameKeyLicense	
+kCGFontNameKeyLicenseURL	0	1	str	kCGFontNameKeyLicenseURL	
+kCGFontNameKeyManufacturer	0	1	str	kCGFontNameKeyManufacturer	
+kCGFontNameKeyPostScriptName	0	1	str	kCGFontNameKeyPostScriptName	
+kCGFontNameKeyPreferredFamily	0	1	str	kCGFontNameKeyPreferredFamily	
+kCGFontNameKeyPreferredSubfamily	0	1	str	kCGFontNameKeyPreferredSubfamily	
+kCGFontNameKeySampleText	0	1	str	kCGFontNameKeySampleText	
+kCGFontNameKeyTrademark	0	1	str	kCGFontNameKeyTrademark	
+kCGFontNameKeyVendorURL	0	1	str	kCGFontNameKeyVendorURL	
+kCGFontNameKeyVersion	0	1	str	kCGFontNameKeyVersion	
+kCGIOSurfaceContextPassLimitKey	0	1	str	CGIOSurfaceContextPassLimit	
+kCGImageExtendedRangeToneMappingInfo	0	1	str	kCGImageExtendedRangeToneMappingInfo	
+kCGImageHeight	0	1	str	kCGImageHeight	
+kCGImageProviderContentHeadroom	0	1	str	kCGImageProviderContentHeadroom	
+kCGImageProviderSupportsMultipleResolutions	0	1	str	kCGImageProviderSupportsMultipleResolutions	
+kCGImageWidth	0	1	str	kCGImageWidth	
+kCGLineWidthHairline	0	1	func		
+kCGMenuBarFilterKey	0	1	str	menuBarFilter	
+kCGMenuBarFullScreenAppleWindowKey	0	1	str	menuBarFullScreenAppleWindow	
+kCGMenuBarFullScreenFillWindowKey	0	1	str	menuBarFullScreenFillWindow	
+kCGMenuBarImageWindowKey	0	1	str	menuBarImageWindow	
+kCGMenuBarSystemOverrideRevealAmountKey	0	1	str	menuBarSystemOverrideRevealAmount	
+kCGPDFAttachmentCharacter	0	1	func		
+kCGPDFContextCreateLinearizedPDF	0	1	str	CGPDFContextCreateLinearizedPDF	
+kCGPDFContextCreatePDFA	0	1	str	CGPDFContextCreatePDFA	
+kCGPDFContextDate	0	1	str	CGPDFContextDate	
+kCGPDFContextEncryptMetadata	0	1	str	kCGPDFContextEncryptMetadata	
+kCGPDFContextEncryptionCipher	0	1	str	kCGPDFContextEncryptionCipher	
+kCGPDFContextEncryptionCipherAESv2	0	1	str	kCGPDFContextEncryptionCipherAESv2	
+kCGPDFContextEncryptionCipherAESv3	0	1	str	kCGPDFContextEncryptionCipherAESv3	
+kCGPDFContextEncryptionCipherRC4	0	1	str	kCGPDFContextEncryptionCipherRC4	
+kCGPDFContextEncryptionHashedOwnerPassword	0	1	str	kCGPDFContextEncryptionHashedOwnerPassword	
+kCGPDFContextEncryptionHashedUserPassword	0	1	str	kCGPDFContextEncryptionHashedUserPassword	
+kCGPDFContextEncryptionKey	0	1	str	kCGPDFContextEncryptionKey	
+kCGPDFContextEncryptionPermissions	0	1	str	kCGPDFContextEncryptionPermissions	
+kCGPDFContextJPEGCompressionQuality	0	1	str	kCGPDFContextJPEGCompressionQuality	
+kCGPDFContextPageApplicationData	0	1	str	CGPDFContextPageApplicationData	
+kCGPDFContextProducer	0	1	str	CGPDFContextProducer	
+kCGPDFContextShouldOptimizeImagesForScreenDisplay	0	1	str	kCGPDFContextShouldOptimizeImagesForScreenDisplay	
+kCGPDFDocumentAuthor	0	1	str	kCGPDFDocumentAuthor	
+kCGPDFDocumentCreator	0	1	str	kCGPDFDocumentCreator	
+kCGPDFDocumentKeywords	0	1	str	kCGPDFDocumentKeywords	
+kCGPDFDocumentSubject	0	1	str	kCGPDFDocumentSubject	
+kCGPDFDocumentTitle	0	1	str	kCGPDFDocumentTitle	
+kCGPDFFontDataKey	0	1	str	com.apple.CoreGraphics.CGPDFFontData	
+kCGPDFNodeIDNone	0	1	func		
+kCGPDFNodeTypeCount	0	1	func		
+kCGPDFNodeTypeOrder	0	1	func		
+kCGPDFPageCreateWithImageAllowUpscale	0	1	str	kCGPDFPageCreateWithImageAllowUpscale	
+kCGPDFPageShouldRenderExtraContentStream	0	1	str	kCGPDFPageShouldRenderExtraContentStream	
+kCGPDFRangeLength	0	1	str	RangeLength	
+kCGPDFRangeLocation	0	1	str	RangeLocation	
+kCGPDFRect	0	1	str	Rect	
+kCGPDFSelectionForegroundColorAttributeName	0	1	str	kCPfillColor	
+kCGPDFTextStyleBaseLineOffset	0	1	str	kCPBaseLineOffset	
+kCGPDFTextStyleFillColor	0	1	str	kCPfillColor	
+kCGPDFTextStyleFillColorSpace	0	1	str	kCPfillColorSpace	
+kCGPDFTextStyleFont	0	1	str	kCPcgpdfFont	
+kCGPDFTextStyleFontSize	0	1	str	kCPfontSize	
+kCGPDFURI	0	1	str	URI	
+kCGPSOutputFormatKey	0	1	str	outputFormatDataDict	
+kCGPatternWillDeallocate	0	1	str	kCGPatternWillDeallocate	
+kCGRWTMSourceReferenceWhite	0	1	str	kCGRWTMSourceReferenceWhite	
+kCGSDisplayIDKey	0	1	str	DisplayID	
+kCGSLocationKey	0	1	str	Location	
+kCGSPSNHiKey	0	1	str	PSN.hi	
+kCGSPSNLoKey	0	1	str	PSN.lo	
+kCGSPackagesCollapsedSpaceKey	0	1	str	Collapsed Space	
+kCGSPackagesCurrentSpaceKey	0	1	str	Current Space	
+kCGSPackagesManagementDataKey	0	1	str	Management Data	
+kCGSPackagesSpaceAutoCreatedKey	0	1	str	AutoCreated	
+kCGSPackagesSpacePropertiesKey	0	1	str	Space Properties	
+kCGSSessionGroupIDKey	0	1	str	kCGSSessionGroupIDKey	
+kCGSSessionOrderingKey	0	1	str	kCGSSessionOrderingKey	
+kCGSSpaceDictionariesKey	0	1	str	Spaces Info	
+kCGSSpaceIDsKey	0	1	str	Space IDs	
+kCGSUpdateCAFlushes	0	1	str	kCGSUpdateCAFlushes	
+kCGSUpdateEvents	0	1	str	kCGSUpdateEvents	
+kCGSUpdateMenuBarInterval	0	1	str	kCGSUpdateMenuBarInterval	
+kCGSUpdateMirrorInterval	0	1	str	kCGSUpdateMirrorInterval	
+kCGSVirtualDisplay1080pMode	0	1	str	com.apple.windowserver.virtualDisplay1080pMode	
+kCGSVirtualDisplayCommunicatorPID	0	1	str	com.apple.windowserver.virtualDisplayCommunicatorPID	
+kCGSVirtualDisplayModelID	0	1	str	com.apple.windowserver.virtualDisplayModel	
+kCGSVirtualDisplayOwnerPID	0	1	str	com.apple.windowserver.virtualDisplayOwnerPID	
+kCGSVirtualDisplayOwnerUID	0	1	str	com.apple.windowserver.virtualDisplayOwnerUID	
+kCGSVirtualDisplaySerial	0	1	str	com.apple.windowserver.virtualDisplaySerial	
+kCGSVirtualDisplayVendorID	0	1	str	com.apple.windowserver.virtualDisplayVendor	
+kCGSWindowDisplayID	0	1	str	WindowDisplayID	
+kCGSWindowRightBackingStoreReaderKey	0	1	str	kCGSWindowRightBackingStoreReader	
+kCGSWindowRightBackingStoreWriterKey	0	1	str	kCGSWindowRightBackingStoreWriter	
+kCGSWindowRightEventReceiverKey	0	1	str	kCGSWindowRightEventReceiver	
+kCGSWindowRightOwnerKey	0	1	str	kCGSWindowRightOwner	
+kCGSWindowRightPresenterKey	0	1	str	kCGSWindowRightPresenter	
+kCGSWindowTagsKey	0	1	str	Window Tags	
+kCGSWorkspaceBindingSticky	0	1	str	Sticky	
+kCGSWorkspaceFirstUserSpaceIdentifier	0	1	str		
+kCGSWorkspaceInterTileSpacingKey	0	1	str	Inter-Tile Spacing	
+kCGSWorkspaceLayoutDisplaySizeKey	0	1	str	DisplaySize	
+kCGSWorkspaceLayoutFirstTileSizeKey	0	1	str	FirstTileSize	
+kCGSWorkspaceLayoutObjectKey	0	1	str	TileLayoutManager	
+kCGSWorkspaceLayoutObjectMaxTilesKey	0	1	str	Max Tile Config	
+kCGSWorkspaceLayoutObjectRectKey	0	1	str	Layout Rect	
+kCGSWorkspaceLayoutPreferencesArrayKey	0	1	str	PreferredLayout	
+kCGSWorkspacePrincipalFullScreenWindowID	0	1	str	fs_wid	
+kCGSWorkspaceReservedAreaBottomKey	0	1	str	Bottom	
+kCGSWorkspaceReservedAreaKey	0	1	str	ReservedArea	
+kCGSWorkspaceReservedAreaLeftKey	0	1	str	Left	
+kCGSWorkspaceReservedAreaRightKey	0	1	str	Right	
+kCGSWorkspaceReservedAreaTopKey	0	1	str	Top	
+kCGSWorkspaceTileRectKey	0	1	str	TileRect	
+kCGSWorkspaceTileSpaceArrayKey	0	1	str	TileSpaces	
+kCGSWorkspaceTileTypeKey	0	1	str	TileType	
+kCGSWorkspaceTileTypePrimary	0	1	str	Primary	
+kCGSWorkspaceTileTypeSecondary	0	1	str	Secondary	
+kCGSWorkspaceTileTypeUnknown	0	1	str	Unknown	
+kCGSWorkspaceTypeKey	0	1	str	type	
+kCGTargetHeadroom	0	1	str	kCGTargetHeadroom	
+kCGUseLegacyHDREcosystem	0	1	str	kCGUseLegacyHDREcosystem	
+kCGWindowAlpha	0	1	str	kCGWindowAlpha	
+kCGWindowMemoryUsage	0	1	str	kCGWindowMemoryUsage	
+kCGWindowShadowClipTop	0	1	str	com.apple.WindowShadowClipTop	
+kCGWindowShadowClipTopActive	0	1	str	com.apple.WindowShadowClipTopActive	
+kCGWindowShadowClipTopInactive	0	1	str	com.apple.WindowShadowClipTopInactive	
+kCGWindowSharingState	0	1	str	kCGWindowSharingState	
+kCGWindowStoreType	0	1	str	kCGWindowStoreType	
+kCreateAIGeneratedContentDictionary	0	1	str	CreateAIGeneratedContentDictionary	
+rect_to_bounds	0	1	func		
+region_create_with_shape	0	1	func		
+shape_enum_binary_clean_up	0	1	func		
+shape_enum_binary_init	0	1	func		
+shape_enum_binary_next	0	1	func		
+shape_forward_enum	0	1	func		
+shape_forward_enum_next	0	1	func		
+shape_inset	0	1	func		
+shape_intersect_with_bounds	0	1	func		
+shape_length	0	1	func		
+shape_offset	0	1	func		
