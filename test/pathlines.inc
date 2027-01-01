@@ -177,13 +177,14 @@ static void dashpaths(void) {
     dash_show("empty", CGPathCreateMutable(), NULL, 0, a, 2);
 }
 /* newer than the SDK of the older CI runner */
-extern float CGGradientGetContentHeadroom(CGGradientRef) __attribute__((weak));
+#include <dlfcn.h>
 static void headroom_gradient(void) {
-    if (!th_have_cf() || !CGGradientGetContentHeadroom) return;
+    float (*headroom)(CGGradientRef) = (float (*)(CGGradientRef))dlsym(RTLD_DEFAULT, "CGGradientGetContentHeadroom");
+    if (!th_have_cf() || !headroom) return;
     CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB(), ext = CGColorSpaceCreateExtended(rgb);
     const CGFloat sdr[] = {0, 0, 0, 1, 1, 1, 1, 1}, hdr[] = {0, 0, 0, 1, 4, 4, 4, 1};
     CGGradientRef a = CGGradientCreateWithColorComponents(rgb, sdr, NULL, 2), b = CGGradientCreateWithColorComponents(ext, hdr, NULL, 2);
-    printf("dash.headroom.sdr %a\ndash.headroom.ext %a\ndash.headroom.null %a\n", CGGradientGetContentHeadroom(a), CGGradientGetContentHeadroom(b), CGGradientGetContentHeadroom(NULL));
+    printf("dash.headroom.sdr %a\ndash.headroom.ext %a\ndash.headroom.null %a\n", headroom(a), headroom(b), headroom(NULL));
 #ifdef __APPLE__ /* ColorSync profiles: not in the build without CoreFoundation */
     printf("dash.platform.null %d %d\n", CGColorSpaceCreateWithPlatformColorSpace(NULL) == NULL, CGColorSpaceCreateWithColorSyncProfile(NULL, NULL) == NULL);
 #endif
