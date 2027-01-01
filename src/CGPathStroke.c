@@ -207,3 +207,123 @@ PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByStrokingPath)(pcg_path_ref path, c
     PCG(CGPathRelease)(k.out);
     return t;
 }
+
+/* ---- CGPathCreateCopyByDashingPath ----
+ * macOS 26.7.2: the dashes are measured in the path's own space (the transform is applied to the result), in single
+ * precision; each subpath starts the pattern again; a closed subpath gives open pieces; curves stay curves; negative
+ * lengths count by their size and a dash of length zero is 2^-16 long; a pattern of zeros only gives an empty path.
+ * Apple's way of measuring the length of a curve is not reproduced: the cuts on curves differ in the last digits. */
+struct dasher { pcg_path_ref out; const pcg_affine *m; const pcg_float *len; size_t count, idx; float remain; bool on, pen; };
+typedef struct { pcg_point p[4]; int deg; } piece; /* a line, quadratic or cubic */
+
+static pcg_point bz_at(const piece *s, int from, int deg, double t) { /* de Casteljau */
+    pcg_point q[4];
+    for (int i = 0; i <= deg; i++) q[i] = s->p[from + i];
+    for (int r = deg; r > 0; r--)
+        for (int i = 0; i < r; i++) q[i] = pt(q[i].x + (q[i + 1].x - q[i].x) * t, q[i].y + (q[i + 1].y - q[i].y) * t);
+    return q[0];
+}
+/* the part [a, b] of a curve: control point i is the blossom with i arguments b and the others a */
+static piece bz_part(const piece *s, double a, double b) {
+    piece o = {.deg = s->deg};
+    for (int i = 0; i <= s->deg; i++) {
+        pcg_point q[4];
+        for (int j = 0; j <= s->deg; j++) q[j] = s->p[j];
+        for (int r = 0; r < s->deg; r++) {
+            double t = r < s->deg - i ? a : b;
+            for (int j = 0; j < s->deg - r; j++) q[j] = pt(q[j].x + (q[j + 1].x - q[j].x) * t, q[j].y + (q[j + 1].y - q[j].y) * t);
+        }
+        o.p[i] = q[0];
+    }
+    return o;
+}
+static double bz_length(const piece *s, double t) { /* chords of 64 equal steps, with one Richardson step */
+    double fine = 0, coarse = 0;
+    pcg_point last = s->p[0], even = s->p[0];
+    for (int i = 1; i <= 64; i++) {
+        pcg_point q = bz_at(s, 0, s->deg, t * i / 64);
+        fine += hypot(q.x - last.x, q.y - last.y); last = q;
+        if (i % 2 == 0) { coarse += hypot(q.x - even.x, q.y - even.y); even = q; }
+    }
+    return fine + (fine - coarse) / 3;
+}
+static float dash_len(const struct dasher *d) {
+    float v = fabsf((float)d->len[d->idx % d->count]);
+    return v == 0 && d->on ? 0x1p-16f : v;
+}
+static void dash_emit(struct dasher *d, const piece *s, float from, float to, float whole) {
+    piece o = *s;
+    if (s->deg == 1) {
+        float ax = (float)s->p[0].x, ay = (float)s->p[0].y, dx = (float)s->p[1].x - ax, dy = (float)s->p[1].y - ay;
+        o.p[0] = pt(ax + dx * (from / whole), ay + dy * (from / whole));
+        o.p[1] = to >= whole ? s->p[1] : pt((float)(ax + dx * (to / whole)), (float)(ay + dy * (to / whole)));
+    } else if (from > 0 || to < whole) {
+        double t[2] = {0, 1}, at[2] = {from, to};
+        for (int e = 0; e < 2; e++) {
+            if (at[e] <= 0) { t[e] = 0; continue; }
+            if (at[e] >= whole) { t[e] = 1; continue; }
+            double lo = 0, hi = 1;
+            for (int i = 0; i < 40; i++) { double mid = (lo + hi) / 2; if (bz_length(s, mid) < at[e]) lo = mid; else hi = mid; }
+            t[e] = lo;
+        }
+        o = bz_part(s, t[0], t[1]);
+    }
+    if (!d->pen) { PCG(CGPathMoveToPoint)(d->out, d->m, o.p[0].x, o.p[0].y); d->pen = true; }
+    if (o.deg == 1) PCG(CGPathAddLineToPoint)(d->out, d->m, o.p[1].x, o.p[1].y);
+    else if (o.deg == 2) PCG(CGPathAddQuadCurveToPoint)(d->out, d->m, o.p[1].x, o.p[1].y, o.p[2].x, o.p[2].y);
+    else PCG(CGPathAddCurveToPoint)(d->out, d->m, o.p[1].x, o.p[1].y, o.p[2].x, o.p[2].y, o.p[3].x, o.p[3].y);
+}
+static void dash_next(struct dasher *d) { d->idx++; d->on = !d->on; d->pen = false; d->remain = dash_len(d); }
+static void dash_segment(struct dasher *d, const piece *s) {
+    float whole = s->deg == 1 ? hypotf((float)s->p[1].x - (float)s->p[0].x, (float)s->p[1].y - (float)s->p[0].y) : (float)bz_length(s, 1);
+    if (!(whole > 0) || !isfinite(whole)) return;
+    float pos = 0;
+    for (int guard = 0; guard < 1000000 && whole - pos > d->remain; guard++) {
+        float end = pos + d->remain;
+        if (d->on && d->remain > 0) dash_emit(d, s, pos, end, whole);
+        else if (d->on && d->pen) dash_emit(d, s, pos, pos + 0x1p-16f, whole); /* a dash that ended on a corner goes on by this */
+        if (!(d->on && d->remain == 0x1p-16f)) pos = end; /* a dash of length zero takes no room */
+        dash_next(d);
+    }
+    if (d->on && d->remain > 0) dash_emit(d, s, pos, whole, whole);
+    d->remain -= whole - pos;
+}
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByDashingPath)(pcg_path_ref path, const pcg_affine *transform, pcg_float phase,
+                                                            const pcg_float *lengths, size_t count) {
+    PCG_CALL();
+    if (!path) return NULL;
+    pcg_path_ref out = PCG(CGPathCreateMutable)();
+    if (!out) return NULL;
+    if (!lengths || !count) { PCG(CGPathAddPath)(out, transform, path); return out; }
+    double total = 0;
+    for (size_t i = 0; i < count; i++) total += fabs(lengths[i]);
+    if (!(total > 0) || !isfinite(total)) return out;
+    if (count % 2) total *= 2;
+    double ph = fmod(phase, total);
+    if (ph < 0) ph += total;
+    if (!isfinite(ph)) ph = 0;
+    struct dasher d = {out, transform, lengths, count, 0, 0, true, false}, begin;
+    d.remain = dash_len(&d);
+    for (int guard = 0; ph > 0 && guard < 1000000; guard++) {
+        if (ph >= d.remain) { ph -= d.remain; dash_next(&d); }
+        else { d.remain -= (float)ph; ph = 0; }
+    }
+    begin = d;
+    const struct pcg_path *p = (const struct pcg_path *)path;
+    pcg_point cur = {0, 0}, start = {0, 0};
+    for (int i = 0, k = 0; i < p->n; i++) {
+        const pcg_point *q = p->pt + k;
+        piece s = {{cur}, 0};
+        switch (p->type[i]) {
+        case EL_MOVE: cur = start = q[0]; k += 1; d = begin; continue;
+        case EL_LINE: s.deg = 1; s.p[1] = q[0]; k += 1; break;
+        case EL_QUAD: s.deg = 2; s.p[1] = q[0]; s.p[2] = q[1]; k += 2; break;
+        case EL_CURVE: s.deg = 3; s.p[1] = q[0]; s.p[2] = q[1]; s.p[3] = q[2]; k += 3; break;
+        default: s.deg = 1; s.p[1] = start; break; /* close: an edge back to the start */
+        }
+        dash_segment(&d, &s);
+        cur = s.p[s.deg];
+        if (p->type[i] == EL_CLOSE) d = begin;
+    }
+    return out;
+}
