@@ -226,6 +226,25 @@ PCG_EXPORT void PCG(CGContextDrawConicGradient)(pcg_context_ref c, pcg_gradient_
     PCG(CGImageRelease)(im); PCG(CGDataProviderRelease)(prov); free(px);
 }
 
+/* Measured: a standard range picture is drawn only with the default method; a PQ or HLG one also with the reference
+ * white method (2), as a plain drawing.  Methods with tone curves of their own (3, 5 on HDR pictures) are not here:
+ * the call answers false and draws nothing. */
+PCG_EXPORT bool PCG(CGContextDrawImageApplyingToneMapping)(pcg_context_ref c, pcg_rect r, pcg_image_ref im, uint32_t method, pcg_cf options) {
+    PCG_CALL();
+    (void)options;
+    if (!c || !im) return false;
+    if (method != 0 && !(method == 2 && pcg_cs_headroom_class(im->cs) == 2)) return false;
+    PCG(CGContextDrawImage)(c, r, im);
+    return true;
+}
+
+/* ATS font references are the only platform fonts there ever were; there is no ATS, so no reference is valid */
+PCG_EXPORT struct CGFont *PCG(CGFontCreateWithPlatformFont)(void *reference) {
+    PCG_CALL();
+    (void)reference;
+    return NULL;
+}
+
 /* ---- affine transform components ---- */
 PCG_EXPORT pcg_components PCG(CGAffineTransformDecompose)(pcg_affine t) {
     PCG_CALL();
