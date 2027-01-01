@@ -30,5 +30,30 @@ static void blend(void) {
                 for (int i = 0; i < 8; i++) printf("%02x", ap[i]);
                 printf("\n");
             }
+    /* a shadow is composited with the blend mode of the object that casts it */
+    for (int m = 0; m < 28; m++)
+        for (int d = 0; d < 12; d++) {
+            CGContextRef k[3] = {c, g, a};
+            for (int i = 0; i < 3; i++) {
+                CGContextSaveGState(k[i]);
+                CGContextSetBlendMode(k[i], kCGBlendModeCopy);
+                CGContextSetRGBFillColor(k[i], dst[d % 6][0], dst[d % 6][1], dst[d % 6][2], dst[d % 6][3]);
+                CGContextFillRect(k[i], (CGRect){{0, 0}, {4, 3}});
+                CGContextSetBlendMode(k[i], m);
+                CGColorRef sc = CGColorCreate(rgb, (CGFloat[]){0.2, 0.7, 0.4, 0.8});
+                CGContextSetShadowWithColor(k[i], (CGSize){2, 0}, d < 6 ? 0 : 2, sc /* sharp and blurred */);
+                CGColorRelease(sc);
+                CGContextSetRGBFillColor(k[i], 0.9, 0.5, 0.2, 0.7);
+                CGContextFillRect(k[i], (CGRect){{0, 2}, {1.5, 1}});
+                CGContextRestoreGState(k[i]);
+            }
+            printf("blend.shadow.%d.%d ", m, d);
+            for (int i = 0; i < 16; i++) printf("%02x", px[i]);
+            printf(" g ");
+            for (int i = 0; i < 4; i++) printf("%02x", gp[i]);
+            printf(" ga ");
+            for (int i = 0; i < 8; i++) printf("%02x", ap[i]);
+            printf("\n");
+        }
     CGContextRelease(c); CGContextRelease(g); CGContextRelease(a);
 }

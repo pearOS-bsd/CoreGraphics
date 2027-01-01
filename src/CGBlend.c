@@ -159,7 +159,8 @@ static unsigned gray_opaque(int mode, unsigned d, unsigned g, unsigned a, unsign
 }
 
 /* Gray with alpha, cov < 255.  Every division is rounded down here. */
-static void gray_alpha(int mode, unsigned *d, const unsigned *full, unsigned cov) {
+static void gray_alpha(int mode, unsigned *d, const unsigned *full, unsigned cov, int masked) {
+    int direct = cov == 255 && !masked; /* the routine without a coverage mask: a few modes differ in it */
     unsigned dg = d[0], da = d[1], sg = full[0], sa = full[1];
     int opaque = sa == 255;
     if (mode == 16) { d[0] = floor255(dg * (255 - cov)); d[1] = floor255(da * (255 - cov)); return; }
@@ -169,7 +170,7 @@ static void gray_alpha(int mode, unsigned *d, const unsigned *full, unsigned cov
         d[0] = floor255(sg * k) + floor255(dg * (255 - cov)); d[1] = floor255(sa * k) + floor255(da * (255 - cov));
         return;
     }
-    if (cov == 255 && (mode == 21 || (mode == 24 && opaque))) {
+    if (direct && (mode == 21 || (mode == 24 && opaque))) {
         /* destination over on fully covered pixels weighs the source with its own alpha, not the backdrop's, unless
          * the backdrop is empty or opaque */
         if (da == 255) return;
@@ -179,7 +180,7 @@ static void gray_alpha(int mode, unsigned *d, const unsigned *full, unsigned cov
     }
     unsigned g = floor255(sg * cov), a = floor255(sa * cov);
     /* colour burn, exclusion and the two plus modes take the low byte of the product instead of dividing it */
-    if (cov != 255 && (mode == 7 || mode == 11 || mode == 26 || mode == 27)) { g = (sg * cov) & 255; a = (sa * cov) & 255; }
+    if (!direct && (mode == 7 || mode == 11 || mode == 26 || mode == 27)) { g = (sg * cov) & 255; a = (sa * cov) & 255; }
     if (mode >= 22 && mode <= 24) {
         unsigned k = mode == 23 ? 255 - floor255(sa * cov) : floor255(sa * cov) + 255 - cov;
         if (mode == 24) { d[0] = floor255(g * (255 - da) + dg * k); d[1] = floor255(a * (255 - da) + da * k); }
@@ -187,7 +188,7 @@ static void gray_alpha(int mode, unsigned *d, const unsigned *full, unsigned cov
         return;
     }
     if (mode == 26) { /* plus darker */
-        unsigned al = clip255(da + a), lack = clip255(((da - dg) & 255) + (cov == 255 ? sa - sg : (cov * ((sa - sg) & 255)) & 255));
+        unsigned al = clip255(da + a), lack = clip255(((da - dg) & 255) + (direct ? sa - sg : (cov * ((sa - sg) & 255)) & 255));
         d[0] = (al - lack) & 255; d[1] = al;
         return;
     }
@@ -225,7 +226,7 @@ static void gray_alpha(int mode, unsigned *d, const unsigned *full, unsigned cov
     d[1] = floor255((unsigned)both) & 255;
 }
 
-void pcg_composite_gray(int mode, int has_alpha, unsigned *d, const unsigned *full, unsigned cov) {
+void pcg_composite_gray(int mode, int has_alpha, unsigned *d, const unsigned *full, unsigned cov, int masked) {
     if (!has_alpha) d[0] = gray_opaque(mode, d[0], full[0], full[1], cov);
-    else gray_alpha(mode, d, full, cov);
+    else gray_alpha(mode, d, full, cov, masked);
 }

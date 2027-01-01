@@ -200,7 +200,7 @@ static struct src make_src(struct pcg_context *c, bool clear, bool stroke) {
 static void composite_px(struct pcg_context *c, uint8_t *p, int mode, unsigned r, unsigned g, unsigned b, unsigned a, unsigned cov) {
     if (c->model == CS_GRAY) {
         unsigned d[2] = {p[c->off_g], c->off_a >= 0 ? p[c->off_a] : 255}, s[2] = {r, a};
-        pcg_composite_gray(mode, c->off_a >= 0, d, s, cov);
+        pcg_composite_gray(mode, c->off_a >= 0, d, s, cov, c->gs->shadow);
         p[c->off_g] = (uint8_t)d[0];
         if (c->off_a >= 0) p[c->off_a] = (uint8_t)d[1];
         return;
@@ -220,7 +220,8 @@ static void blend_px(struct pcg_context *c, uint8_t *p, const struct src *s, uns
     if (gray) { composite_px(c, p, s->blend, s->fr, s->fr, s->fr, s->fa, cov8); return; }
     const int off[4] = {gray ? c->off_g : c->off_r, gray ? c->off_a : c->off_g, c->off_b, c->off_a}, n = gray ? (c->off_a >= 0 ? 2 : 1) : 4;
     const unsigned src[4] = {s->fr, gray ? s->fa : s->fg, s->fb, s->fa};
-    if (cov8 == 255) {
+    /* with a shadow set Apple draws shadow and object through coverage masks, also where they cover a pixel fully */
+    if (cov8 == 255 && !c->gs->shadow) {
         unsigned keep = s->blend == 17 ? 0 : 255 - s->fa;
         for (int i = 0; i < n; i++) { unsigned o = src[i] + div255(p[off[i]] * keep); p[off[i]] = o > 255 ? 255 : o; }
         return;
@@ -308,24 +309,22 @@ static void shadow_composite(struct pcg_context *c, const uint8_t *a, size_t str
     if (c->model == CS_GRAY) col[0] = to_gray(g->scolor);
     if (clear) { A = 1; col[0] = col[1] = col[2] = 0; } /* measured: the shadow colour plays no part in ClearRect */
     unsigned SA = rnd32(A * 255.0f), SR = rnd32((col[0] * A) * 255.0f), SG = rnd32((col[1] * A) * 255.0f), SB = rnd32((col[2] * A) * 255.0f);
+    struct src shc = {A, {col[0], col[1], col[2]}, SA, SR, SG, SB, g->blend};
     for (long y = y0; y < y1; y++) for (long x = x0; x < x1; x++) { /* vertical pass and composite */
         double v = 0;
         for (int i = 0; i < n; i++) v += tmp[(y - y0 + i) * dw + (x - x0)] * k[i];
         unsigned cov = (unsigned)(v + 0.5);
         unsigned cc = clipcov(c, x, y);
         if (!cov || !cc) continue;
-        unsigned sa = cov * SA / 255, sr = cov * SR / 255, sg = cov * SG / 255, sb = cov * SB / 255;
-        if (cc != 255) { sa = div255(sa * cc); sr = div255(sr * cc); sg = div255(sg * cc); sb = div255(sb * cc); }
-        if (!sa) continue;
-        unsigned keep = !clear && g->blend == 17 ? 255 - cc : 255 - sa, o;
         uint8_t *p = (uint8_t *)c->data + (size_t)y * c->bpr + (size_t)x * c->bpp;
-        if (clear && c->model != CS_GRAY) { for (int q = 0; q < 4; q++) p[q] = (uint8_t)div255(p[q] * keep); continue; }
-        if (clear) { p[0] = (uint8_t)div255(p[0] * keep); continue; }
-        if (c->model == CS_GRAY) { o = sr + div255(p[0] * keep); p[0] = o > 255 ? 255 : o; continue; }
-        o = sr + div255(p[c->off_r] * keep); p[c->off_r] = o > 255 ? 255 : o;
-        o = sg + div255(p[c->off_g] * keep); p[c->off_g] = o > 255 ? 255 : o;
-        o = sb + div255(p[c->off_b] * keep); p[c->off_b] = o > 255 ? 255 : o;
-        o = sa + div255(p[c->off_a] * keep); p[c->off_a] = o > 255 ? 255 : o;
+        if (cc != 255) cov = cov * cc / 255;
+        if (clear) { /* the shadow takes alpha away */
+            unsigned keep = 255 - cov * SA / 255;
+            if (c->model != CS_GRAY) { for (int q = 0; q < 4; q++) p[q] = (uint8_t)div255(p[q] * keep); } else p[0] = (uint8_t)div255(p[0] * keep);
+            continue;
+        }
+        /* the blurred alpha is the coverage of the shadow colour, whatever the blend mode */
+        if (cov) blend_px(c, p, &shc, cov, cov / 255.0);
     }
     free(k); free(tmp);
 }
