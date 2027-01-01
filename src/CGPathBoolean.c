@@ -3,6 +3,7 @@
  * carried by the points.  The steps here are the ones read from its CoreGraphics (CGPathRandomAccess,
  * CGPathRandomAccessSubpath, CGPathOutputFiltering, clipper_transform_for_bounds), floating point order included. */
 #include <math.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include "pcg_obj.h"
@@ -15,9 +16,9 @@
 #endif
 
 typedef struct { size_t idx; bool curve; } elem;        /* idx: the element's first point */
-typedef struct { elem *el; size_t n, cap; pcg_point *pt; size_t npt, ptcap; } subpath;
+typedef struct { elem *el; size_t n, cap; pcg_point *pt; size_t npt, ptcap; bool closed; } subpath;
 typedef struct { subpath *s; size_t n, cap; } shape;
-typedef struct { pcg_affine m; shape *sh; bool begun; pcg_point move; } builder;
+typedef struct { pcg_affine m; shape *sh; bool begun, open; } builder; /* open: a line, its subpaths stay as they are */
 
 #define PUSH(vec, count, cap, value) do { if ((count) == (cap)) { (cap) = (cap) ? (cap) * 2 : 8; (vec) = realloc((vec), (cap) * sizeof *(vec)); } (vec)[(count)++] = (value); } while (0)
 
@@ -43,7 +44,7 @@ static void add_element(void *info, const pcg_path_element *pe) {
     builder *b = info;
     shape *sh = b->sh;
     if (pe->type == EL_MOVE) {
-        if (b->begun && sh->n) close_if_needed(&sh->s[sh->n - 1]);
+        if (b->begun && sh->n && !b->open) close_if_needed(&sh->s[sh->n - 1]);
         subpath s = {0};
         PUSH(s.pt, s.npt, s.ptcap, pe->points[0]);
         PUSH(sh->s, sh->n, sh->cap, s);
@@ -52,7 +53,7 @@ static void add_element(void *info, const pcg_path_element *pe) {
     }
     if (!sh->n || !b->begun) return;
     subpath *s = &sh->s[sh->n - 1];
-    if (pe->type == EL_CLOSE) { close_if_needed(s); return; }
+    if (pe->type == EL_CLOSE) { close_if_needed(s); s->closed = true; return; }
     pcg_point last = s->pt[s->npt - 1];
     if (pe->type == EL_LINE) {
         /* two straight lines in a row that stay on one line of the grid become one */
@@ -78,26 +79,17 @@ static void add_element(void *info, const pcg_path_element *pe) {
         for (int i = 0; i < 3; i++) PUSH(s->pt, s->npt, s->ptcap, pe->points[i]);
     }
 }
-static void add_path(shape *sh, struct pcg_path *path, pcg_affine m) {
-    builder b = {m, sh, false, {0, 0}};
+static void add_path(shape *sh, struct pcg_path *path, pcg_affine m, bool open) {
+    builder b = {m, sh, false, open};
     size_t before = sh->n;
     PCG(CGPathApply)(path, &b, add_element);
-    if (sh->n > before) close_if_needed(&sh->s[sh->n - 1]);
+    if (sh->n > before && !open) close_if_needed(&sh->s[sh->n - 1]);
 }
 
 /* ---- flattening ---- */
-typedef struct { pcg_ipath *out; const pcg_affine *m; long long sub; } flat;
-static void emit(flat *f, pcg_point p, double t) {
-    pcg_ipt q = {0, 0, {f->sub, -1}, {t, -1.0}};
-    grid(f->m, p, &q.x, &q.y);
-    pcg_ipath_add(f->out, q);
-}
+typedef void (*flat_fn)(void *info, pcg_point p, double t); /* t: 0..1 along the curve */
 /* forward differences, the step count doubled until the second differences are within the tolerance */
-static void flatten_cubic(flat *f, const pcg_point *p, size_t elem_index) {
-    double minx = fmin(fmin(p[0].x, p[1].x), fmin(p[2].x, p[3].x)), maxx = fmax(fmax(p[0].x, p[1].x), fmax(p[2].x, p[3].x));
-    double miny = fmin(fmin(p[0].y, p[1].y), fmin(p[2].y, p[3].y)), maxy = fmax(fmax(p[0].y, p[1].y), fmax(p[2].y, p[3].y));
-    double tol = fmax(maxx - minx, maxy - miny) * 0.002;
-    tol = tol != tol ? 0.6 : fmin(tol, 0.6);
+static void flatten_cubic(const pcg_point *p, double tol, flat_fn fn, void *info) {
     double d1x = p[1].x - p[0].x, d1y = p[1].y - p[0].y;
     double ax = (p[2].x - p[1].x) - d1x, ay = (p[2].y - p[1].y) - d1y;
     double bx = (p[3].x - p[2].x) - (p[2].x - p[1].x) - ax, by = (p[3].y - p[2].y) - (p[2].y - p[1].y) - ay;
@@ -122,24 +114,39 @@ static void flatten_cubic(flat *f, const pcg_point *p, size_t elem_index) {
         pcg_point q = p[0];
         for (size_t i = 1; i < done; i++) {
             q.x += dx; q.y += dy;
-            emit(f, q, (double)elem_index + (double)i * step);
+            fn(info, q, (double)i * step);
             dx += ddx; dy += ddy;
             ddx += dddx; ddy += dddy;
         }
     }
-    emit(f, p[3], (double)elem_index + 1.0);
+    fn(info, p[3], 1.0);
 }
-static void flatten(const shape *sh, size_t from, size_t to, const pcg_affine *m, pcg_ipaths *out) {
+typedef struct { pcg_ipath *out; const pcg_affine *m; long long sub; size_t elem; } flat;
+static void emit(void *info, pcg_point p, double t) {
+    flat *f = info;
+    pcg_ipt q = {0, 0, {f->sub, -1}, {(double)f->elem + t, -1.0}};
+    grid(f->m, p, &q.x, &q.y);
+    pcg_ipath_add(f->out, q);
+}
+/* the tolerance used for clipping: 0.2% of the size of the curve, at most 0.6 */
+static double clip_tolerance(const pcg_point *p) {
+    double minx = fmin(fmin(p[0].x, p[1].x), fmin(p[2].x, p[3].x)), maxx = fmax(fmax(p[0].x, p[1].x), fmax(p[2].x, p[3].x));
+    double miny = fmin(fmin(p[0].y, p[1].y), fmin(p[2].y, p[3].y)), maxy = fmax(fmax(p[0].y, p[1].y), fmax(p[2].y, p[3].y));
+    double tol = fmax(maxx - minx, maxy - miny) * 0.002;
+    return tol != tol ? 0.6 : fmin(tol, 0.6);
+}
+static void flatten(const shape *sh, size_t from, size_t to, const pcg_affine *m, bool open, pcg_ipaths *out) {
     for (size_t k = from; k < to; k++) {
         const subpath *s = &sh->s[k];
         pcg_ipath path = {0, 0, 0};
-        flat f = {&path, m, (long long)k};
+        flat f = {&path, m, (long long)k, 0};
         for (size_t i = 0; i < s->n; i++) {
+            f.elem = i;
             if (i == 0) emit(&f, s->pt[0], 0);
-            if (s->el[i].curve) flatten_cubic(&f, s->pt + s->el[i].idx, i);
-            else emit(&f, s->pt[(s->el[i].idx + 1) % s->npt], (double)i + 1.0);
+            if (s->el[i].curve) flatten_cubic(s->pt + s->el[i].idx, clip_tolerance(s->pt + s->el[i].idx), emit, &f);
+            else emit(&f, s->pt[(s->el[i].idx + 1) % s->npt], 1.0);
         }
-        if (path.n >= 2 && path.pt[0].x == path.pt[path.n - 1].x && path.pt[0].y == path.pt[path.n - 1].y) path.n--;
+        if (!open && path.n >= 2 && path.pt[0].x == path.pt[path.n - 1].x && path.pt[0].y == path.pt[path.n - 1].y) path.n--;
         pcg_ipaths_add(out, path);
     }
 }
@@ -264,12 +271,12 @@ static pcg_point back(const pcg_affine *inv, const pcg_ipt *p) {
     double x = (double)p->x, y = (double)p->y;
     return (pcg_point){inv->a * x + inv->c * y + inv->tx, inv->b * x + inv->d * y + inv->ty};
 }
-static void recreate(const shape *sh, const pcg_ipath *path, const pcg_affine *m, const pcg_affine *inv, filter *f) {
+static void recreate(const shape *sh, const pcg_ipath *path, const pcg_affine *m, const pcg_affine *inv, filter *f, bool open) {
     size_t n = path->n;
     if (!n) return;
     /* start at a vertex of a source path or at a crossing */
     size_t k = 0;
-    for (size_t i = 0; i < n; i++) {
+    for (size_t i = 0; !open && i < n; i++) {
         bool seen = false, found = false;
         for (int a = 0; a < 2; a++) {
             if (path->pt[i].id[a] == -1) continue;
@@ -278,7 +285,8 @@ static void recreate(const shape *sh, const pcg_ipath *path, const pcg_affine *m
         }
         if (found) { k = i; break; }
     }
-    state prev = state_at(sh, path, k), last = state_at(sh, path, (k ? k : n) - 1);
+    state prev = state_at(sh, path, k), last = open ? prev : state_at(sh, path, (k ? k : n) - 1);
+    size_t top = k + n - (open ? 1 : 0);
     size_t run = k;
     pcg_point start = back(inv, &path->pt[k]);
     if (prev.id != -1 && (path->pt[k].id[0] == -1 || path->pt[k].id[1] == -1)) {
@@ -303,25 +311,25 @@ static void recreate(const shape *sh, const pcg_ipath *path, const pcg_affine *m
     }
     flush(f);
     PCG(CGPathMoveToPoint)(f->path, NULL, start.x, start.y);
-    for (size_t r = k + 1; r <= k + n; r++) {
+    for (size_t r = k + 1; r <= top; r++) {
         state s = state_at(sh, path, r);
         const pcg_ipt *p = &path->pt[r % n];
-        bool end = r == k + n;
+        bool end = r == top;
         if (s.forward == prev.forward && s.id != -1 && s.id == prev.id && !end &&
             (p->id[1] == -1 || (p->id[0] == p->id[1] && p->t[0] == p->t[1]))) { last = s; continue; }
         if (run + 1 == r || prev.id == -1) { /* a run of one edge stays a straight line */
-            if (!end) line_to(f, back(inv, p), m);
+            if (!end || open) line_to(f, back(inv, p), m);
         } else {
-            pcg_point endpoint = end ? start : back(inv, p);
+            pcg_point endpoint = end && !open ? start : back(inv, p);
             sink out = {f, m, !prev.forward, NULL, 0, 0};
-            if (prev.forward) append_range(&sh->s[prev.id], prev.t0, last.t1, end, &out, endpoint);
-            else append_range(&sh->s[prev.id], last.t1, prev.t0, end, &out, endpoint);
+            if (prev.forward) append_range(&sh->s[prev.id], prev.t0, last.t1, end && !open, &out, endpoint);
+            else append_range(&sh->s[prev.id], last.t1, prev.t0, end && !open, &out, endpoint);
             sink_finish(&out);
         }
         run = r; prev = s; last = s;
     }
     flush(f);
-    PCG(CGPathCloseSubpath)(f->path);
+    if (!open) PCG(CGPathCloseSubpath)(f->path);
 }
 
 /* ---- the operations ---- */
@@ -343,28 +351,106 @@ static bool grid_for(struct pcg_path *a, struct pcg_path *b, pcg_affine *m) {
     *m = (pcg_affine){s, 0, 0, s, -s * (fabs(w) * 0.5 + x0), -s * (fabs(h) * 0.5 + y0)};
     return true;
 }
+static pcg_affine invert(pcg_affine m) {
+    double inv = 1.0 / (m.a * m.d - m.b * m.c);
+    double ai = m.d * inv, di = m.a * inv, bi = -(m.b * inv), ci = -(m.c * inv);
+    return (pcg_affine){ai, bi, ci, di, (m.c * inv) * m.ty - ai * m.tx, (m.b * inv) * m.tx - di * m.ty};
+}
 static pcg_path_ref clip(int op, struct pcg_path *a, bool eoa, struct pcg_path *b, bool eob) {
     pcg_path_ref result = PCG(CGPathCreateMutable)();
     pcg_affine m;
     if (!grid_for(a, b, &m)) return result;
     shape sh = {0};
     pcg_ipaths subject = {0}, other = {0}, solution = {0};
-    add_path(&sh, a, m);
+    add_path(&sh, a, m, false);
     size_t na = sh.n;
-    flatten(&sh, 0, na, &m, &subject);
-    if (b) { add_path(&sh, b, m); flatten(&sh, na, sh.n, &m, &other); }
+    flatten(&sh, 0, na, &m, false, &subject);
+    if (b) { add_path(&sh, b, m, false); flatten(&sh, na, sh.n, &m, false, &other); }
     if (pcg_clip(op, &subject, &other, eoa, eob, &solution) == 0) {
-        double inv = 1.0 / (m.a * m.d - m.b * m.c);
-        double ai = m.d * inv, di = m.a * inv, bi = -(m.b * inv), ci = -(m.c * inv);
-        pcg_affine back_m = {ai, bi, ci, di, (m.c * inv) * m.ty - ai * m.tx, (m.b * inv) * m.tx - di * m.ty};
+        pcg_affine back_m = invert(m);
         filter f = {result, false, {0, 0}};
-        for (size_t i = 0; i < solution.n; i++) recreate(&sh, &solution.p[i], &m, &back_m, &f);
+        for (size_t i = 0; i < solution.n; i++) recreate(&sh, &solution.p[i], &m, &back_m, &f, false);
         flush(&f);
     }
     pcg_ipaths_free(&subject); pcg_ipaths_free(&other); pcg_ipaths_free(&solution);
     shape_free(&sh);
     return result;
 }
+
+/* ---- clipping a line: the parts of its outline inside or outside a mask (pathCreateCopyByClippingLineWithPath) ---- */
+/* the (subpath, position) a piece is ordered by */
+static void first_place(const pcg_ipath *p, long long *id, double *t) {
+    const pcg_ipt *q = &p->pt[0];
+    int a = q->id[1] == -1 || (q->id[0] != -1 && q->id[0] < q->id[1]) ? 0 : 1;
+    *id = q->id[a]; *t = q->t[a];
+}
+static int by_place(const void *a, const void *b) {
+    long long ia, ib; double ta, tb;
+    first_place(a, &ia, &ta); first_place(b, &ib, &tb);
+    if (ia != ib) return ia < ib ? -1 : 1;
+    return ta < tb ? -1 : ta > tb;
+}
+typedef struct { size_t head, tail; } ends;
+/* a piece that ends where a closed subpath ends goes on with the piece that starts where it starts */
+static void join_ends(const shape *sh, size_t nline, pcg_ipaths *pieces, bool *whole) {
+    ends *e = malloc((nline ? nline : 1) * sizeof *e);
+    for (size_t k = 0; k < nline; k++) e[k] = (ends){SIZE_MAX, SIZE_MAX};
+    for (size_t i = 0; i < pieces->n; i++) {
+        const pcg_ipath *p = &pieces->p[i];
+        if (!p->n) continue;
+        long long a = p->pt[0].id[0], z = p->pt[p->n - 1].id[0];
+        if (a >= 0 && (size_t)a < nline && sh->s[a].closed && p->pt[0].t[0] == 0) e[a].head = i;
+        if (z >= 0 && (size_t)z < nline && sh->s[z].closed && p->pt[p->n - 1].t[0] == (double)sh->s[z].n) e[z].tail = i;
+    }
+    for (size_t k = 0; k < nline; k++) {
+        if (e[k].head == SIZE_MAX || e[k].tail == SIZE_MAX) continue;
+        if (e[k].head == e[k].tail) { whole[e[k].head] = true; continue; }
+        pcg_ipath *head = &pieces->p[e[k].head], *tail = &pieces->p[e[k].tail];
+        for (size_t i = 0; i < head->n; i++) pcg_ipath_add(tail, head->pt[i]);
+        head->n = 0; /* used up */
+    }
+    free(e);
+}
+static pcg_path_ref clip_line(int op, struct pcg_path *line, struct pcg_path *mask, bool eo) {
+    pcg_path_ref result = PCG(CGPathCreateMutable)();
+    pcg_affine m;
+    if (PCG(CGPathIsEmpty)(mask) || !grid_for(line, mask, &m)) return result;
+    shape sh = {0};
+    pcg_ipaths subject = {0}, other = {0}, pieces = {0};
+    add_path(&sh, line, m, true);
+    size_t nline = sh.n;
+    flatten(&sh, 0, nline, &m, true, &subject);
+    add_path(&sh, mask, m, false);
+    flatten(&sh, nline, sh.n, &m, false, &other);
+    if (pcg_clip_open(op, &subject, &other, eo, &pieces) == 0) {
+        for (size_t i = 0; i < pieces.n; i++) { /* every piece runs the way its source runs */
+            pcg_ipath *p = &pieces.p[i];
+            if (p->n < 2) continue;
+            state s = state_at(&sh, p, 0);
+            if (s.t0 > s.t1)
+                for (size_t a = 0, z = p->n - 1; a < z; a++, z--) { pcg_ipt t = p->pt[a]; p->pt[a] = p->pt[z]; p->pt[z] = t; }
+        }
+        bool *whole = calloc(pieces.n ? pieces.n : 1, 1); /* a closed subpath that survived in one piece */
+        join_ends(&sh, nline, &pieces, whole);
+        size_t n = 0;
+        for (size_t i = 0; i < pieces.n; i++) { /* drop the used up ones, remembering which are whole */
+            if (!pieces.p[i].n) { free(pieces.p[i].pt); continue; }
+            if (whole[i]) pieces.p[i].cap = 0; /* marks it across the sort */
+            pieces.p[n++] = pieces.p[i];
+        }
+        pieces.n = n;
+        free(whole);
+        if (n) qsort(pieces.p, n, sizeof *pieces.p, by_place);
+        pcg_affine back_m = invert(m);
+        filter f = {result, false, {0, 0}};
+        for (size_t i = 0; i < n; i++) recreate(&sh, &pieces.p[i], &m, &back_m, &f, pieces.p[i].cap != 0);
+        flush(&f);
+    }
+    pcg_ipaths_free(&subject); pcg_ipaths_free(&other); pcg_ipaths_free(&pieces);
+    shape_free(&sh);
+    return result;
+}
+
 enum { OP_INTERSECT, OP_UNION, OP_DIFFERENCE, OP_XOR };
 PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByUnioningPath)(pcg_path_ref a, pcg_path_ref b, bool eo) {
     PCG_CALL(); return a && b ? clip(OP_UNION, a, eo, b, eo) : NULL;
@@ -388,6 +474,89 @@ static bool intersects(struct pcg_path *a, struct pcg_path *b, bool eo) {
     PCG(CGPathRelease)(r);
     return any;
 }
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyOfLineByIntersectingPath)(pcg_path_ref line, pcg_path_ref mask, bool eo) {
+    PCG_CALL(); return line && mask ? clip_line(OP_INTERSECT, line, mask, eo) : NULL;
+}
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyOfLineBySubtractingPath)(pcg_path_ref line, pcg_path_ref mask, bool eo) {
+    PCG_CALL(); return line && mask ? clip_line(OP_DIFFERENCE, line, mask, eo) : NULL;
+}
+
+/* ---- flattening as a public call: the path with its curves as lines ---- */
+typedef struct { pcg_path_ref out; double tol; pcg_point cur, start; } flattener;
+static void flat_line(void *info, pcg_point p, double t) {
+    (void)t;
+    PCG(CGPathAddLineToPoint)(((flattener *)info)->out, NULL, p.x, p.y);
+}
+static void flat_copy(void *info, const pcg_path_element *pe) {
+    flattener *f = info;
+    pcg_point q[4] = {f->cur, pe->type == EL_CLOSE ? f->start : pe->points[0], {0, 0}, {0, 0}};
+    switch (pe->type) {
+    case EL_MOVE: PCG(CGPathMoveToPoint)(f->out, NULL, q[1].x, q[1].y); f->cur = f->start = q[1]; return;
+    case EL_LINE: PCG(CGPathAddLineToPoint)(f->out, NULL, q[1].x, q[1].y); f->cur = q[1]; return;
+    case EL_CLOSE: PCG(CGPathCloseSubpath)(f->out); f->cur = f->start; return;
+    case EL_QUAD: {
+        pcg_point c = pe->points[0], end = pe->points[1];
+        q[1] = (pcg_point){(c.x - f->cur.x) * (2.0 / 3) + f->cur.x, (c.y - f->cur.y) * (2.0 / 3) + f->cur.y};
+        q[2] = (pcg_point){(c.x - end.x) * (2.0 / 3) + end.x, (c.y - end.y) * (2.0 / 3) + end.y};
+        q[3] = end;
+        break;
+    }
+    default: q[2] = pe->points[1]; q[3] = pe->points[2]; break;
+    }
+    flatten_cubic(q, f->tol, flat_line, f);
+    f->cur = q[3];
+}
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByFlattening)(pcg_path_ref path, pcg_float threshold) {
+    PCG_CALL();
+    if (!path) return NULL;
+    flattener f = {PCG(CGPathCreateMutable)(), threshold, {0, 0}, {0, 0}};
+    PCG(CGPathApply)(path, &f, flat_copy);
+    return f.out;
+}
+
+/* ---- separate components: every filled outline with its holes, what lies inside a hole on its own ---- */
+#ifdef PCG_USE_CF
+typedef struct { const shape *sh; const pcg_affine *m, *back; const pcg_ipaths *solution; const int *parent; CFMutableArrayRef out; } parts;
+static void component(parts *c, size_t i) {
+    pcg_path_ref path = PCG(CGPathCreateMutable)();
+    filter f = {path, false, {0, 0}};
+    recreate(c->sh, &c->solution->p[i], c->m, c->back, &f, false);
+    for (size_t h = i + 1; h < c->solution->n; h++) {
+        if (c->parent[h] != (int)i) continue;
+        flush(&f);
+        recreate(c->sh, &c->solution->p[h], c->m, c->back, &f, false);
+        for (size_t k = h + 1; k < c->solution->n; k++)
+            if (c->parent[k] == (int)h) component(c, k);
+    }
+    flush(&f);
+    CFArrayAppendValue(c->out, path);
+    PCG(CGPathRelease)(path);
+}
+PCG_EXPORT pcg_cf PCG(CGPathCreateSeparateComponents)(pcg_path_ref a, bool eo) {
+    PCG_CALL();
+    if (!a) return NULL;
+    CFMutableArrayRef out = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+    pcg_affine m;
+    if (!grid_for(a, NULL, &m)) return out;
+    shape sh = {0};
+    pcg_ipaths subject = {0}, solution = {0};
+    int *parent = NULL;
+    add_path(&sh, a, m, false);
+    flatten(&sh, 0, sh.n, &m, false, &subject);
+    if (pcg_clip_tree(&subject, eo, &solution, &parent) == 0) {
+        pcg_affine back_m = invert(m);
+        parts c = {&sh, &m, &back_m, &solution, parent, out};
+        for (size_t i = 0; i < solution.n; i++)
+            if (parent[i] < 0) component(&c, i);
+    }
+    free(parent);
+    pcg_ipaths_free(&subject); pcg_ipaths_free(&solution);
+    shape_free(&sh);
+    return out;
+}
+#else
+PCG_EXPORT pcg_cf PCG(CGPathCreateSeparateComponents)(pcg_path_ref a, bool eo) { PCG_CALL(); (void)a; (void)eo; return NULL; } /* the result is a CFArray */
+#endif
 PCG_EXPORT bool PCG(CGPathIntersectsPath)(pcg_path_ref a, pcg_path_ref b, bool eo) {
     PCG_CALL(); return a && b && intersects(a, b, eo);
 }
