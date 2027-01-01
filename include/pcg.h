@@ -8,6 +8,7 @@
  */
 #ifndef PCG_H
 #define PCG_H
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -55,6 +56,8 @@ typedef size_t (*pcg_consumer_put)(void *info, const void *buffer, size_t count)
 typedef void (*pcg_consumer_release)(void *info);
 typedef struct { pcg_consumer_put putBytes; pcg_consumer_release releaseConsumer; } pcg_data_consumer_callbacks;
 typedef struct pcg_event *pcg_event_ref;
+struct pcg_conversion; /* CGColorConversionInfo */
+typedef struct { uint32_t version; uint32_t info; size_t bpc, bpp, row; } pcg_buffer_format; /* CGColorBufferFormat */
 typedef struct pcg_event_source *pcg_event_source_ref;
 typedef void (*pcg_release_data)(void *info, const void *data, size_t size);
 typedef const void *pcg_cf;  /* CFStringRef and other CF types: same ABI, header-free */

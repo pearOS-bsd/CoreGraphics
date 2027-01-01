@@ -2,7 +2,7 @@
 
 CoreGraphics: contexts, paths, images, colour spaces, PDF.
 
-**Status (2027-01-01): 524 of the 727 public CoreGraphics functions exist here (72.1 %).**  190 of the 727 are not
+**Status (2027-01-01): 533 of the 727 public CoreGraphics functions exist here (73.3 %).**  190 of the 727 are not
 CoreGraphics code on a Mac: they are re-exports of SkyLight (displays, events, event taps, window lists, window
 levels; list in `docs/reexports.tsv`).  "Exists" does not mean "complete": see "What is done and what is not".  It is
 one piece of a cache of our own for pearOS (see `docs/development/CACHE-LIBRARIES.md` in
@@ -35,6 +35,11 @@ library and ours and compares the output line by line: 31,857 of 34,262 lines eq
   outline counted as inside, conic gradients, `CGColorSpaceCreateWithColorSyncProfile`, the PostScript converter (on
   macOS it reports success and writes nothing) and tagged PDF (`CGPDFContextBeginTag`).  Differs: conic gradient
   values by 1 or 2 (Apple dithers and answers alpha 254), tiled pictures that are scaled (the resampling difference).
+* **Round 11 (2027-01-01):** `CGPDFContextSetOutline`, `CGPDFDocumentGetOutline` and
+  `CGPDFContextAddDocumentMetadata` (21 of 21 test lines equal), and `CGColorConversionInfo` with `ConvertData` between
+  RGB spaces at 8, 16 and 32 bit float (33 of 33).  Apple crashes on an outline item without a title or a destination;
+  ours leaves it out.  Not done: `CGColorConversionInfoCreateForToneMapping`, path boolean operations, the PDF tag tree
+  calls (`SetIDTree`, `SetParentTree`, `SetPageTagStructureTree`).
 * **Patterns:** coloured and stencil, phase, alpha as a group, whole-pixel steps with constant-spacing tiling.  Differs:
   Apple renders one cell and repeats it, here the callback draws every cell, so cells that overflow their bounds and
   rotated tilings are not equal.
