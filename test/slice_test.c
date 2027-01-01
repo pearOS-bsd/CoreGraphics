@@ -1569,6 +1569,7 @@ void pdfoutline(void), colorconversion(void); /* test/outline.c */
 #include "boolean.inc"
 #include "pathlines.inc"
 #include "spi.inc"
+#include "region.inc"
 #include "blend.inc"
 #include "imports2.inc"
 int main(int argc, char **argv) {
@@ -1579,6 +1580,7 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "pathlines")) pathlines();
     if (all || !strcmp(which, "dashpaths")) { dashpaths(); headroom_gradient(); }
     if (all || !strcmp(which, "spi")) spi();
+    if (all || !strcmp(which, "region")) region();
     if (all || !strcmp(which, "blend")) blend();
     if (all || !strcmp(which, "imports2")) imports2();
     if (all || !strcmp(which, "geometry")) geometry();

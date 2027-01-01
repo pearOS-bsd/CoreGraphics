@@ -69,12 +69,12 @@ Ln%d: .asciz "%s"
     b _pcg_stub
 #endif""" % (i, name, i, name, name, i, i, i, i, i, i))
     elif kind == "str":
-        c.append('const CFStringRef pcg_v%d __asm__("_%s") = CFSTR("%s");' % (i, name, value.replace('"', '\\"')))
+        c.append('CFStringRef pcg_v%d __asm__("_%s") = CFSTR("%s");' % (i, name, value.replace('"', '\\"')))
     else:
         b = bytes.fromhex(value) if re.fullmatch("[0-9a-f]{32}", value) else bytes(16)
-        # a pointer of the probe process means nothing here
+        # variables stay writable (SkyLight sets kCGSWindowDirtyRegion); a pointer of the probe process means nothing here
         words = [b[j:j + 8] if not 0x100000000 <= int.from_bytes(b[j:j + 8], "little") < 2**48 else bytes(8) for j in (0, 8)]
-        c.append('__attribute__((aligned(16))) const unsigned char pcg_v%d[64] __asm__("_%s") = { %s };'
+        c.append('__attribute__((aligned(16))) unsigned char pcg_v%d[64] __asm__("_%s") = { %s };'
                  % (i, name, ", ".join(str(x) for x in words[0] + words[1])))
 s.append("""
 /* every stub ends here: say it, answer 0 in the integer and the floating point result registers */
