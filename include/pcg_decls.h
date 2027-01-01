@@ -158,6 +158,8 @@ PCG_EXPORT struct pcg_conversion *PCG(CGColorConversionInfoCreateWithOptions)(pc
 PCG_EXPORT struct pcg_conversion *PCG(CGColorConversionInfoCreateFromList)(pcg_cf options, pcg_colorspace_ref space, unsigned type, int intent, ...);
 PCG_EXPORT struct pcg_conversion *PCG(CGColorConversionInfoCreateFromListWithArguments)(pcg_cf options, pcg_colorspace_ref space, unsigned type, int intent, va_list ap);
 PCG_EXPORT bool PCG(CGColorConversionInfoConvertData)(struct pcg_conversion *c, size_t width, size_t height, void *dst, pcg_buffer_format df, const void *src, pcg_buffer_format sf, pcg_cf options);
+PCG_EXPORT struct pcg_conversion *PCG(CGColorConversionInfoCreateForToneMapping)(pcg_colorspace_ref from, float source_headroom, pcg_colorspace_ref to, float target_headroom, uint32_t method, pcg_cf options, void **error);
+PCG_EXPORT bool PCG(CGConvertColorDataWithFormat)(size_t width, size_t height, void *dst, pcg_data_format df, void *src, pcg_data_format sf, pcg_cf options);
 PCG_EXPORT pcg_color_ref PCG(CGColorCreateCopyByMatchingToColorSpace)(pcg_colorspace_ref space, int intent, pcg_color_ref color, pcg_cf options);
 PCG_EXPORT pcg_color_ref PCG(CGColorCreateSRGB)(pcg_float r, pcg_float g, pcg_float b, pcg_float a);
 PCG_EXPORT pcg_color_ref PCG(CGColorCreateGenericGrayGamma2_2)(pcg_float gray, pcg_float a);
@@ -258,6 +260,8 @@ PCG_EXPORT void PCG(CGContextSetCMYKStrokeColor)(pcg_context_ref c, pcg_float cy
 PCG_EXPORT bool PCG(CGContextPathContainsPoint)(pcg_context_ref c, pcg_point p, int mode);
 PCG_EXPORT void PCG(CGContextDrawTiledImage)(pcg_context_ref c, pcg_rect r, pcg_image_ref im);
 PCG_EXPORT void PCG(CGContextDrawConicGradient)(pcg_context_ref c, pcg_gradient_ref g, pcg_point center, pcg_float angle);
+PCG_EXPORT bool PCG(CGContextDrawImageApplyingToneMapping)(pcg_context_ref c, pcg_rect r, pcg_image_ref im, uint32_t method, pcg_cf options);
+PCG_EXPORT struct CGFont *PCG(CGFontCreateWithPlatformFont)(void *reference);
 PCG_EXPORT pcg_components PCG(CGAffineTransformDecompose)(pcg_affine t);
 PCG_EXPORT pcg_affine PCG(CGAffineTransformMakeWithComponents)(pcg_components k);
 PCG_EXPORT void *PCG(CGDataProviderGetInfo)(pcg_provider_ref p);

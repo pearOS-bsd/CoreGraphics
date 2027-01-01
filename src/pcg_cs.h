@@ -9,7 +9,7 @@ struct pcg_colorspace { PCG_OBJ_HEAD int model; int ncomp; const char *name; boo
     uint8_t *table; size_t ntable; /* indexed: ntable entries of under->ncomp bytes */
     struct pcg_profile *prof; /* NULL for the named spaces */ };
 struct pcg_color { PCG_OBJ_HEAD pcg_colorspace_ref cs; int ncomp; pcg_float comp[6]; /* components, alpha last */ struct pcg_pattern *pattern; float headroom; bool has_headroom; };
-struct pcg_gradient { PCG_OBJ_HEAD pcg_colorspace_ref cs; int ncomp; size_t n; pcg_float *loc; pcg_float *comp; /* n stops of ncomp+1 components */ };
+struct pcg_gradient { PCG_OBJ_HEAD pcg_colorspace_ref cs; int ncomp; size_t n; pcg_float *loc; pcg_float *comp; /* n stops of ncomp+1 components */ int conic_count; /* size of the conic table drawn last */ };
 pcg_colorspace_ref pcg_cs_named(const char *name);
 void pcg_cs_class(void);
 /* content headroom (HDR) of a space: 0 standard range (1.0), 1 extended range (0 = unknown), 2 PQ or HLG (1000/203) */

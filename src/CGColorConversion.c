@@ -116,6 +116,23 @@ static void store(const struct layout *l, uint8_t *px, int i, double v) {
     }
     for (int k = 0; k < l->bytes; k++) p[k] = (uint8_t)(u >> 8 * (l->little ? k : l->bytes - 1 - k));
 }
+/* the layout of CGColorDataFormat: any number of colour components */
+static bool plain_layout(const pcg_data_format *f, int n, struct layout *l, size_t *bytes_per_pixel) {
+    unsigned alpha = f->info & 0x1f, order = f->info & 0x7000;
+    if (f->bpc != 8 && f->bpc != 16 && f->bpc != 32) return false;
+    l->is_float = f->info & 0x100;
+    if ((f->bpc == 32 && !l->is_float) || alpha > 6 || n < 1 || n > 4) return false;
+    l->bytes = (int)f->bpc / 8;
+    l->samples = n + (alpha != 0);
+    bool first = alpha == 2 || alpha == 4 || alpha == 6;
+    l->color_at = first ? 1 : 0;
+    l->alpha_at = alpha == 0 || alpha >= 5 ? -1 : first ? 0 : n;
+    l->premul = alpha == 1 || alpha == 2;
+    l->swap32 = f->bpc == 8 && order == 0x2000 && l->samples == 4;
+    l->little = order == 0x1000 || order == 0x2000;
+    *bytes_per_pixel = (size_t)l->samples * (size_t)l->bytes;
+    return true;
+}
 static double clamp01(double v) { return v > 0 ? v < 1 ? v : 1 : 0; }
 
 PCG_EXPORT bool PCG(CGColorConversionInfoConvertData)(struct pcg_conversion *c, size_t width, size_t height, void *dst, pcg_buffer_format df,
@@ -146,6 +163,70 @@ PCG_EXPORT bool PCG(CGColorConversionInfoConvertData)(struct pcg_conversion *c, 
             if (d.alpha_at >= 0) store(&d, out, d.alpha_at, a);
             else if (d.samples == 4) store(&d, out, d.color_at ? 0 : 3, 0);
             for (int i = 0; i < 3; i++) store(&d, out, d.color_at + i, d.premul ? v[i] * a : v[i]);
+        }
+    }
+    return true;
+}
+
+/* A conversion as CGContextDrawImageApplyingToneMapping makes it.  Measured: one comes out only for the reference
+ * white based method (2), from an HDR space with headroom above 1 to a standard one with headroom 1; all else fails
+ * with an error of code -1 in the domain of the function's name. */
+PCG_EXPORT struct pcg_conversion *PCG(CGColorConversionInfoCreateForToneMapping)(pcg_colorspace_ref from, float source_headroom,
+        pcg_colorspace_ref to, float target_headroom, uint32_t method, pcg_cf options, void **error) {
+    PCG_CALL();
+    (void)options;
+    if (error) *error = NULL;
+    if (from && to && method == 2 && pcg_cs_headroom_class(from) && !pcg_cs_headroom_class(to) && source_headroom > 1 && target_headroom == 1) {
+        struct pcg_conversion *c = create(from, to);
+        if (c) return c;
+    }
+#ifdef PCG_USE_CF
+    if (error) *error = (void *)CFErrorCreate(NULL, CFSTR("CGColorConversionInfoCreateForToneMapping"), -1, NULL);
+#endif
+    return NULL;
+}
+
+/* One row buffer to another, each with its colour space and CGBitmapInfo.  Measured: colour is taken out of
+ * premultiplied alpha only when the destination keeps straight alpha or the space changes; without alpha in the
+ * destination the stored (premultiplied) values stay and a skipped byte is set to 1.  bytes_per_row 0 fails. */
+PCG_EXPORT bool PCG(CGConvertColorDataWithFormat)(size_t width, size_t height, void *dst, pcg_data_format df, void *src,
+                                                  pcg_data_format sf, pcg_cf options) {
+    PCG_CALL();
+    (void)options;
+    pcg_colorspace_ref sc = (pcg_colorspace_ref)sf.space, dc = (pcg_colorspace_ref)df.space;
+    if (!width || !height || !dst || !src || !sc || !dc || !df.row || !sf.row) return false;
+    struct layout s, d;
+    int sn = (int)sc->ncomp, dn = (int)dc->ncomp;
+    size_t sbpp, dbpp;
+    if (!plain_layout(&sf, sn, &s, &sbpp) || !plain_layout(&df, dn, &d, &dbpp)) return false;
+    bool same = PCG(CGColorSpaceGetModel)(sc) == PCG(CGColorSpaceGetModel)(dc) && (sc == dc || (sc->device && dc->device));
+    for (size_t y = 0; y < height; y++) {
+        const uint8_t *in = (const uint8_t *)src + y * sf.row;
+        uint8_t *out = (uint8_t *)dst + y * df.row;
+        for (size_t x = 0; x < width; x++, in += sbpp, out += dbpp) {
+            double a = s.alpha_at < 0 ? 1 : clamp01(load(&s, in, s.alpha_at));
+            pcg_float v[8] = {0}, w[8] = {0};
+            for (int i = 0; i < sn; i++) v[i] = load(&s, in, s.color_at + i);
+            /* Apple scales bytes by the float 1/255 (seen in float destinations) */
+            if (s.bytes == 1) for (int i = 0; i < sn; i++) v[i] = (float)*sample(&s, in, s.color_at + i) * (1.0f / 255.0f);
+            bool premul = s.premul;
+            if (!same) {
+                for (int i = 0; i < sn; i++) v[i] = clamp01(premul ? (a > 0 ? v[i] / a : 0) : v[i]);
+                v[sn] = a;
+                pcg_convert(sc, v, dc, w);
+                for (int i = 0; i < dn; i++) v[i] = clamp01(w[i]);
+                /* into a destination without alpha a premultiplied source stays premultiplied */
+                if (premul && d.alpha_at < 0) for (int i = 0; i < dn; i++) v[i] *= a;
+                premul = premul && d.alpha_at < 0;
+            }
+            if (d.alpha_at >= 0) {
+                store(&d, out, d.alpha_at, a);
+                if (d.premul && !premul) for (int i = 0; i < dn; i++) v[i] *= a;
+                else if (!d.premul && premul) for (int i = 0; i < dn; i++) v[i] = a > 0 ? clamp01(v[i] / a) : 0;
+            } else {
+                if (d.samples > dn) store(&d, out, d.color_at ? 0 : dn, 1);
+            }
+            for (int i = 0; i < dn; i++) store(&d, out, d.color_at + i, v[i]);
         }
     }
     return true;

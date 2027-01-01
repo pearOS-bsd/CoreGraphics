@@ -67,4 +67,7 @@ void pdfw_clip(struct pcg_context *c, pcg_path_ref path, bool evenodd);
 void pdfw_image(struct pcg_context *c, pcg_rect r, pcg_image_ref im);
 void pdfw_gradient(struct pcg_context *c, pcg_gradient_ref g, pcg_point p0, pcg_float r0, pcg_point p1, pcg_float r1, bool radial, unsigned options);
 void pdfw_free(struct pcg_context *c);
+/* the 16 x 16 threshold matrix of gradient dithering (CGBitmapContext.c) */
+extern const unsigned short pcg_dither16[16][16];
+
 #endif

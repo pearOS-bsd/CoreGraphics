@@ -58,6 +58,8 @@ typedef struct { pcg_consumer_put putBytes; pcg_consumer_release releaseConsumer
 typedef struct pcg_event *pcg_event_ref;
 struct pcg_conversion; /* CGColorConversionInfo */
 typedef struct { uint32_t version; uint32_t info; size_t bpc, bpp, row; } pcg_buffer_format; /* CGColorBufferFormat */
+/* CGColorDataFormat */
+typedef struct { uint32_t version; const void *space; uint32_t info; size_t bpc, row; int intent; pcg_float *decode; } pcg_data_format;
 typedef struct pcg_event_source *pcg_event_source_ref;
 typedef void (*pcg_release_data)(void *info, const void *data, size_t size);
 typedef const void *pcg_cf;  /* CFStringRef and other CF types: same ABI, header-free */

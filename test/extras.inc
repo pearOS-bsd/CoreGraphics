@@ -148,6 +148,30 @@ static void conic(void) {
         CGContextDrawConicGradient(c, g, (CGPoint){4.5, 4.5}, an[i]);
         char t[16]; snprintf(t, sizeof t, "conic%d", i); dump_px(t, px, 9, 9);
     }
+    /* larger pictures: off centre, three stops with alpha, over a colour, under a scaled matrix and a clip, gray */
+    CGFloat comps3[] = {1,1,0,1, 0,0.5,1,0.5, 0.2,0,0.4,1}, loc3[] = {0, 0.3, 1};
+    CGGradientRef g3 = CGGradientCreateWithColorComponents(rgb, comps3, loc3, 3);
+    for (int v = 0; v < 4; v++) {
+        static unsigned char px[64 * 48 * 4];
+        memset(px, 0, sizeof px);
+        CGContextRef c = CGBitmapContextCreate(px, 64, 48, 8, 256, rgb, kCGImageAlphaPremultipliedLast);
+        if (v == 1) { CGContextSetRGBFillColor(c, 0, 1, 0, 1); CGContextFillRect(c, (CGRect){{0, 0}, {64, 48}}); }
+        if (v == 2) { CGContextScaleCTM(c, 2, 1.5); CGContextClipToRect(c, (CGRect){{3, 4}, {22, 20}}); }
+        CGContextDrawConicGradient(c, v ? g3 : g, (CGPoint){20.25, 18.5}, v == 3 ? 2.5 : 1.0);
+        for (int y = 0; y < 48; y++) {
+            printf("conicbig%d.row%02d ", v, y);
+            for (int x = 0; x < 64 * 4; x++) printf("%02x", px[y * 256 + x]);
+            printf("\n");
+        }
+        CGContextRelease(c);
+    }
+    CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
+    CGFloat gc[] = {0,1, 1,1};
+    CGGradientRef gg = CGGradientCreateWithColorComponents(gray, gc, loc, 2);
+    unsigned char gp[32 * 32] = {0};
+    CGContextRef c = CGBitmapContextCreate(gp, 32, 32, 8, 32, gray, kCGImageAlphaNone);
+    CGContextDrawConicGradient(c, gg, (CGPoint){16, 16}, 0);
+    for (int y = 0; y < 32; y++) { printf("conicgray.row%02d ", y); for (int x = 0; x < 32; x++) printf("%02x", gp[y * 32 + x]); printf("\n"); }
 }
 static void sync_space(const char *tag, CGColorSpaceRef s) {
     char b[96];

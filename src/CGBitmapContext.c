@@ -948,7 +948,7 @@ PCG_EXPORT void PCG(CGContextSetStrokeColorWithColor)(pcg_context_ref c, pcg_col
 /* Apple dithers gradient pixels with a fixed 16 x 16 threshold matrix (a permutation of 1..256), read off 256 fractional
  * steps of a constant colour (test ditherprobe2; the same for all channels, indexed by device pixel x & 15, row & 15).
  * The byte is floor(value * 255 + (rank - 0.5) / 256). */
-static const unsigned short dither16[16][16] = {
+const unsigned short pcg_dither16[16][16] = {
     245, 189,  17, 151, 108, 200, 157, 244, 119, 177,  47, 155, 203,   8, 137, 217,
     159,  65, 133, 250, 218,  73,  28, 136,   4,  99, 238, 111,  39, 181, 105,  79,
      43, 207,  93,  52,   6, 185, 113, 230, 206,  54, 145, 221,  85, 255, 197,  29,
@@ -971,7 +971,7 @@ static const unsigned short dither16[16][16] = {
 static const unsigned char dither_vcol[16] = {0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 4, 3, 4, 4, 5};
 static int dither_vert, dither_half;
 static long dither_ox, dither_oy; /* matrix origin: the corner of the painted region (see CGContextDrawLinearGradient) */
-static float dither_add(long x, long y) { x -= dither_ox; y -= dither_oy; if (dither_half) x = (x + 1) >> 1; return ((float)dither16[y & 15][dither_vert ? dither_vcol[x & 15] : (x & 15)] - 0.5f) / 256.0f; }
+static float dither_add(long x, long y) { x -= dither_ox; y -= dither_oy; if (dither_half) x = (x + 1) >> 1; return ((float)pcg_dither16[y & 15][dither_vert ? dither_vcol[x & 15] : (x & 15)] - 0.5f) / 256.0f; }
 /* colour of the gradient at t in [0,1]: piecewise linear between stops (float), out = r g b a (premultiplied later) */
 static void grad_color(const struct pcg_gradient *g, double t, double *out) {
     int nc = g->ncomp + 1; size_t n = g->n, i = 0;
