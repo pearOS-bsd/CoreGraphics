@@ -8,7 +8,11 @@
 #include "pcg_obj.h"
 #include "pcg_path.h"
 #include "clipper/pcg_clip.h"
-#pragma clang fp contract(off) /* Apple's code does not fuse multiply-add */
+#ifdef __aarch64__
+#pragma clang fp contract(on) /* Apple's arm64 build fuses multiply-add within an expression */
+#else
+#pragma clang fp contract(off)
+#endif
 
 typedef struct { size_t idx; bool curve; } elem;        /* idx: the element's first point */
 typedef struct { elem *el; size_t n, cap; pcg_point *pt; size_t npt, ptcap; } subpath;

@@ -32,7 +32,9 @@ $(OUT)/harfbuzz.o: $(HB)/harfbuzz-subset.cc Makefile
 
 # ClipperLib (Boost licence) behind a C interface, for the CGPath boolean operations
 CLIP = $(OUT)/clipper.o $(OUT)/pcg_clip.o
-CLIPFLAGS = -O2 -std=c++11 -fPIC -ffp-contract=off -fvisibility=hidden -Duse_xyz
+# the metadata of a crossing: fused on arm64 as in Apple's build, not elsewhere
+CONTRACT = $(if $(filter arm64 aarch64,$(shell uname -m)),on,off)
+CLIPFLAGS = -O2 -std=c++11 -fPIC -ffp-contract=$(CONTRACT) -fvisibility=hidden -Duse_xyz
 
 $(OUT)/clipper.o: src/clipper/clipper.cpp src/clipper/clipper.hpp Makefile
 	mkdir -p $(OUT)
