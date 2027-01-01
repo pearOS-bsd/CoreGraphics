@@ -1576,6 +1576,7 @@ int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0); /* keep what was printed when a section dies */
     if (all || !strcmp(which, "boolean")) boolean();
     if (all || !strcmp(which, "pathlines")) pathlines();
+    if (all || !strcmp(which, "dashpaths")) { dashpaths(); headroom_gradient(); }
     if (all || !strcmp(which, "spi")) spi();
     if (all || !strcmp(which, "blend")) blend();
     if (all || !strcmp(which, "geometry")) geometry();

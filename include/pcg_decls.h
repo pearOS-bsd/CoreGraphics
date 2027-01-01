@@ -263,6 +263,8 @@ PCG_EXPORT pcg_affine PCG(CGAffineTransformMakeWithComponents)(pcg_components k)
 PCG_EXPORT void *PCG(CGDataProviderGetInfo)(pcg_provider_ref p);
 PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateCopyWithStandardRange)(pcg_colorspace_ref cs);
 PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateWithColorSyncProfile)(pcg_cf profile, pcg_cf options);
+PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateWithPlatformColorSpace)(const void *profile);
+PCG_EXPORT float PCG(CGGradientGetContentHeadroom)(pcg_gradient_ref g);
 PCG_EXPORT struct pcg_psconverter *PCG(CGPSConverterCreate)(void *info, const pcg_ps_callbacks *cb, pcg_cf options);
 PCG_EXPORT bool PCG(CGPSConverterConvert)(struct pcg_psconverter *p, pcg_provider_ref in, pcg_data_consumer_ref out, pcg_cf info);
 PCG_EXPORT bool PCG(CGPSConverterAbort)(struct pcg_psconverter *p);
@@ -497,6 +499,7 @@ PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByFlattening)(pcg_path_ref path, pcg
 PCG_EXPORT pcg_cf PCG(CGPathCreateSeparateComponents)(pcg_path_ref a, bool eo);
 PCG_EXPORT bool PCG(CGPathIntersectsPath)(pcg_path_ref a, pcg_path_ref b, bool eo);
 PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByStrokingPath)(pcg_path_ref path, const pcg_affine *transform, pcg_float width, int cap_, int join_, pcg_float miter);
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByDashingPath)(pcg_path_ref path, const pcg_affine *transform, pcg_float phase, const pcg_float *lengths, size_t count);
 PCG_EXPORT pcg_pattern_ref PCG(CGPatternCreate)(void *info, pcg_rect bounds, pcg_affine matrix, pcg_float xstep, pcg_float ystep, int tiling, bool colored, const pcg_pattern_callbacks *cb);
 PCG_EXPORT pcg_pattern_ref PCG(CGPatternRetain)(pcg_pattern_ref p);
 PCG_EXPORT void PCG(CGPatternRelease)(pcg_pattern_ref p);

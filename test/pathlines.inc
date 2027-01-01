@@ -140,3 +140,53 @@ static void pathlines(void) {
     CGPathAddLineToPoint(m, NULL, 7, 7);
     bool_show("flat.odd.all", CGPathCreateCopyByFlattening(m, 0.5));
 }
+/* CGPathCreateCopyByDashingPath */
+static void dash_show(const char *name, CGPathRef p, const CGAffineTransform *m, double phase, const CGFloat *l, size_t n) {
+    char t[96];
+    snprintf(t, sizeof t, "dash.path.%s", name);
+    CGPathRef q = CGPathCreateCopyByDashingPath(p, m, phase, l, n);
+    if (q) bool_show(t, q); else printf("%s NULL\n", t);
+}
+static void dashpaths(void) {
+    static const double zig[] = {0, 0, 20, 0, 20, 20, 40, 20};
+    static const CGFloat a[] = {6, 4}, b[] = {7}, c[] = {10, 2, 0, 2}, z[] = {0, 0}, neg[] = {-1, 2}, big[] = {100, 5};
+    CGMutablePathRef l = line_open(4, zig);
+    CGPathRef r = CGPathCreateWithRect(CGRectMake(0, 0, 10, 10), NULL), e = CGPathCreateWithEllipseInRect(CGRectMake(0, 0, 40, 30), NULL);
+    CGAffineTransform m = CGAffineTransformMake(2, 0, 0, 3, 1, 1);
+    dash_show("line", l, NULL, 0, a, 2);
+    dash_show("phase", l, NULL, 8, a, 2);
+    dash_show("negphase", l, NULL, -3, a, 2);
+    dash_show("odd", l, NULL, 0, b, 1);
+    dash_show("oddphase", l, NULL, 10, b, 1);
+    dash_show("zerolen", l, NULL, 0, c, 4);
+    dash_show("allzero", l, NULL, 0, z, 2);
+    dash_show("neg", l, NULL, 0, neg, 2);
+    dash_show("none", l, NULL, 0, NULL, 0);
+    dash_show("long", l, NULL, 0, big, 2);
+    dash_show("xf", l, &m, 0, a, 2);
+    dash_show("rect", r, NULL, 0, a, 2);
+    dash_show("rectphase", r, NULL, 2, a, 2);
+    dash_show("rectlong", r, NULL, 0, big, 2);
+    dash_show("ell", e, NULL, 0, big, 1);
+    dash_show("ell2", e, NULL, 5, a, 2);
+    CGMutablePathRef q = CGPathCreateMutable();
+    CGPathMoveToPoint(q, NULL, 0, 0); CGPathAddQuadCurveToPoint(q, NULL, 15, 30, 30, 0); CGPathAddCurveToPoint(q, NULL, 40, -20, 50, 20, 60, 0);
+    CGPathMoveToPoint(q, NULL, 5, 5);
+    CGPathMoveToPoint(q, NULL, 70, 0); CGPathAddLineToPoint(q, NULL, 70, 0);
+    dash_show("curves", q, NULL, 1, a, 2);
+    dash_show("empty", CGPathCreateMutable(), NULL, 0, a, 2);
+}
+/* newer than the SDK of the older CI runner */
+#include <dlfcn.h>
+static void headroom_gradient(void) {
+    float (*headroom)(CGGradientRef) = (float (*)(CGGradientRef))dlsym(RTLD_DEFAULT, "CGGradientGetContentHeadroom");
+    if (!th_have_cf() || !headroom) return;
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB(), ext = CGColorSpaceCreateExtended(rgb);
+    const CGFloat sdr[] = {0, 0, 0, 1, 1, 1, 1, 1}, hdr[] = {0, 0, 0, 1, 4, 4, 4, 1};
+    CGGradientRef a = CGGradientCreateWithColorComponents(rgb, sdr, NULL, 2), b = CGGradientCreateWithColorComponents(ext, hdr, NULL, 2);
+    printf("dash.headroom.sdr %a\ndash.headroom.ext %a\ndash.headroom.null %a\n", headroom(a), headroom(b), headroom(NULL));
+#ifdef __APPLE__ /* ColorSync profiles: not in the build without CoreFoundation */
+    printf("dash.platform.null %d %d\n", CGColorSpaceCreateWithPlatformColorSpace(NULL) == NULL, CGColorSpaceCreateWithColorSyncProfile(NULL, NULL) == NULL);
+#endif
+    CGGradientRelease(a); CGGradientRelease(b); CGColorSpaceRelease(rgb); CGColorSpaceRelease(ext);
+}

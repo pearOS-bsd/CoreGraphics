@@ -3,6 +3,7 @@
  * Behaviour measured on macOS 26.7.2 (test/extras.inc) and read from Apple's code where the test does not show it. */
 #include "pcg_ctx.h"
 #include "pcg_image.h"
+#include "pcg_cs.h"
 #include <dlfcn.h>
 
 #define PQ_HEADROOM (1000.0f / 203.0f) /* the reference peak over the reference white of BT.2408 */
@@ -238,7 +239,15 @@ PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateWithColorSyncProfile)(pcg_cf
     CFRelease(d);
     return cs;
 }
+/* the old name of the same call */
+PCG_EXPORT pcg_colorspace_ref PCG(CGColorSpaceCreateWithPlatformColorSpace)(const void *profile) {
+    PCG_CALL(); return PCG(CGColorSpaceCreateWithColorSyncProfile)((pcg_cf)profile, NULL);
+}
 #endif
+/* a gradient states the headroom of its colour space: 1 for standard range, 0 (unknown) for extended range */
+PCG_EXPORT float PCG(CGGradientGetContentHeadroom)(pcg_gradient_ref g) {
+    PCG_CALL(); return g ? pcg_cs_default_headroom(((struct pcg_gradient *)g)->cs) : 0;
+}
 
 /* ---- the PostScript converter: macOS no longer converts PostScript; it reports success and writes nothing ---- */
 struct pcg_psconverter { PCG_OBJ_HEAD void *info; pcg_ps_callbacks cb; };
