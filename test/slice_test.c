@@ -1568,12 +1568,16 @@ void pdfoutline(void), colorconversion(void); /* test/outline.c */
 #include "extras.inc"
 #include "boolean.inc"
 #include "pathlines.inc"
+#include "spi.inc"
+#include "blend.inc"
 int main(int argc, char **argv) {
     const char *which = argc > 1 ? argv[1] : "all";
     int all = !strcmp(which, "all");
     setvbuf(stdout, NULL, _IOLBF, 0); /* keep what was printed when a section dies */
     if (all || !strcmp(which, "boolean")) boolean();
     if (all || !strcmp(which, "pathlines")) pathlines();
+    if (all || !strcmp(which, "spi")) spi();
+    if (all || !strcmp(which, "blend")) blend();
     if (all || !strcmp(which, "geometry")) geometry();
     if (all || !strcmp(which, "affine")) affine();
     if (all || !strcmp(which, "pixels")) pixels();

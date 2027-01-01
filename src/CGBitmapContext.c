@@ -4,6 +4,7 @@
 #include "pcg_cs.h"
 #include "pcg_path.h"
 #include "pcg_ctx.h"
+#include "pcg_blend.h"
 
 static void ctx_init(void);
 struct pcg_context; static void clip_current(struct pcg_context *c, bool evenodd);
@@ -89,7 +90,7 @@ PCG_EXPORT pcg_affine PCG(CGContextGetCTM)(pcg_context_ref c) {
 PCG_EXPORT void PCG(CGContextSetAlpha)(pcg_context_ref c, pcg_float a) { PCG_CALL(); c->gs->alpha = a < 0 ? 0 : a > 1 ? 1 : a; }
 PCG_EXPORT void PCG(CGContextSetInterpolationQuality)(pcg_context_ref c, int q) { PCG_CALL(); c->gs->iq = q; }
 PCG_EXPORT int PCG(CGContextGetInterpolationQuality)(pcg_context_ref c) { PCG_CALL(); return c->gs->iq; }
-PCG_EXPORT void PCG(CGContextSetBlendMode)(pcg_context_ref c, int m) { PCG_CALL(); c->gs->blend = m; }
+PCG_EXPORT void PCG(CGContextSetBlendMode)(pcg_context_ref c, int m) { PCG_CALL(); if (c && m >= 0 && m <= 27) c->gs->blend = m; }
 struct tlayer { struct tlayer *next; void *below; };
 static void ctx_fin(void *o) {
     struct pcg_context *c = o;
@@ -193,6 +194,20 @@ static struct src make_src(struct pcg_context *c, bool clear, bool stroke) {
     s.blend = g->blend;
     return s;
 }
+/* any mode but Normal and Copy */
+static void composite_px(struct pcg_context *c, uint8_t *p, int mode, unsigned r, unsigned g, unsigned b, unsigned a, unsigned full, unsigned cov) {
+    if (c->model == CS_GRAY) {
+        unsigned d[2] = {p[0], c->bpp > 1 ? p[1] : 255}, s[2] = {r, a};
+        pcg_composite(mode, 1, d, s, full, cov);
+        p[0] = (uint8_t)d[0];
+        if (c->bpp > 1) p[1] = (uint8_t)d[1];
+        return;
+    }
+    unsigned d[4] = {p[c->off_r], p[c->off_g], p[c->off_b], p[c->off_a]}, s[4] = {r, g, b, a};
+    if (!c->premul) d[3] = 255;
+    pcg_composite(mode, 3, d, s, full, cov);
+    p[c->off_r] = (uint8_t)d[0]; p[c->off_g] = (uint8_t)d[1]; p[c->off_b] = (uint8_t)d[2]; p[c->off_a] = (uint8_t)d[3];
+}
 /* composite one pixel: cov8 = 8-bit coverage, cv = exact coverage (gray path) */
 static void blend_px(struct pcg_context *c, uint8_t *p, const struct src *s, unsigned cov8, pcg_float cv) {
     /* partial coverage (measured): alpha = round(A * cov8), colour = floor(c * alpha) */
@@ -200,6 +215,11 @@ static void blend_px(struct pcg_context *c, uint8_t *p, const struct src *s, uns
     unsigned sr = cov8 == 255 ? s->fr : (unsigned)(s->col[0] * (float)sa), sg = cov8 == 255 ? s->fg : (unsigned)(s->col[1] * (float)sa), sb = cov8 == 255 ? s->fb : (unsigned)(s->col[2] * (float)sa);
     unsigned keep = s->blend == 17 ? 255 - cov8 : 255 - sa; /* weight of the destination */
     unsigned o;
+    if (s->blend != 0 && s->blend != 17) {
+        if (c->model == CS_GRAY && cov8 != 255) { sr = rnd32((float)(s->fr * cv)); sa = rnd32((float)(s->fa * cv)); }
+        composite_px(c, p, s->blend, sr, sg, sb, sa, s->fa, cov8);
+        return;
+    }
     if (c->model == CS_GRAY) {
         /* gray scales by the exact coverage with rounding (RGB truncates): measured */
         sr = cov8 == 255 ? s->fr : rnd32((float)(s->fr * cv));
@@ -1238,6 +1258,7 @@ static void image_raw(pcg_context_ref c, pcg_rect rect, pcg_image_ref im) {
             if (sc != 255) { a = (a * sc + 127) / 255; cr = (cr * sc + 127) / 255; cg = (cg * sc + 127) / 255; cb = (cb * sc + 127) / 255; }
             unsigned keep = 255 - a, o;
             uint8_t *p = row + (size_t)x * c->bpp;
+            if (g->blend != 0 && g->blend != 17) { composite_px(c, p, g->blend, cr, cg, cb, a, rnd32(v[3] * A), sc); continue; }
             if (c->model == CS_GRAY) { o = cr + div255(p[0] * keep); p[0] = o > 255 ? 255 : o; continue; }
             o = cr + div255(p[c->off_r] * keep); p[c->off_r] = o > 255 ? 255 : o;
             o = cg + div255(p[c->off_g] * keep); p[c->off_g] = o > 255 ? 255 : o;
@@ -1436,6 +1457,12 @@ PCG_EXPORT void PCG(CGContextEndTransparencyLayer)(pcg_context_ref c) {
             uint8_t *d = (uint8_t *)c->data + y * c->bpr + x * c->bpp;
             unsigned cc = clipcov(c, (long)x, (long)y);
             if (!cc) continue;
+            if (c->gs->blend != 0 && c->gs->blend != 17) {
+                unsigned q = c->model == CS_GRAY ? rnd32(s[0] * A) : 0, fa = c->model == CS_GRAY ? c->bpp > 1 ? rnd32(s[1] * A) : 255 : rnd32(s[c->off_a] * A);
+                unsigned r = c->model == CS_GRAY ? q : rnd32(s[c->off_r] * A), gn = c->model == CS_GRAY ? 0 : rnd32(s[c->off_g] * A), b = c->model == CS_GRAY ? 0 : rnd32(s[c->off_b] * A);
+                composite_px(c, d, c->gs->blend, div255(r * cc), div255(gn * cc), div255(b * cc), div255(fa * cc), fa, cc);
+                continue;
+            }
             if (c->model == CS_GRAY) { unsigned g = rnd32(s[0] * A), v = g + div255(d[0] * 255); d[0] = v > 255 ? 255 : v; continue; }
             unsigned a = rnd32(s[c->off_a] * A), r = rnd32(s[c->off_r] * A), g = rnd32(s[c->off_g] * A), b = rnd32(s[c->off_b] * A);
             if (cc != 255) { a = div255(a * cc); r = div255(r * cc); g = div255(g * cc); b = div255(b * cc); }
