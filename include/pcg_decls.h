@@ -517,6 +517,12 @@ PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByTransformingPath)(pcg_path_ref s, 
 PCG_EXPORT pcg_path_ref PCG(CGPathCreateMutableCopyByTransformingPath)(pcg_path_ref s, const pcg_affine *m);
 PCG_EXPORT bool PCG(CGPathContainsPoint)(pcg_path_ref p, const pcg_affine *m, pcg_point pt, bool eo);
 PCG_EXPORT bool PCG(CGPathIsRect)(pcg_path_ref p, pcg_rect *rect);
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByUnioningPath)(pcg_path_ref a, pcg_path_ref b, bool eo);
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByIntersectingPath)(pcg_path_ref a, pcg_path_ref b, bool eo);
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyBySubtractingPath)(pcg_path_ref a, pcg_path_ref b, bool eo);
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyBySymmetricDifferenceOfPath)(pcg_path_ref a, pcg_path_ref b, bool eo);
+PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByNormalizing)(pcg_path_ref a, bool eo);
+PCG_EXPORT bool PCG(CGPathIntersectsPath)(pcg_path_ref a, pcg_path_ref b, bool eo);
 PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByStrokingPath)(pcg_path_ref path, const pcg_affine *transform, pcg_float width, int cap_, int join_, pcg_float miter);
 PCG_EXPORT pcg_pattern_ref PCG(CGPatternCreate)(void *info, pcg_rect bounds, pcg_affine matrix, pcg_float xstep, pcg_float ystep, int tiling, bool colored, const pcg_pattern_callbacks *cb);
 PCG_EXPORT pcg_pattern_ref PCG(CGPatternRetain)(pcg_pattern_ref p);
