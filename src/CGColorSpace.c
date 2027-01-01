@@ -4,6 +4,7 @@
 static void cs_fin(void *o) { struct pcg_colorspace *c = o; pcg_obj_release(c->under); free(c->table); pcg_profile_free(c->prof); }
 static void cs_init(void) { pcg_obj_class(PCG_CLS_COLORSPACE, "CGColorSpace", cs_fin, NULL); }
 void pcg_cs_class(void) { cs_init(); }
+const char *pcg_cs_name_of(pcg_colorspace_ref cs) { return cs->name; }
 pcg_colorspace_ref pcg_cs_new(int model, int ncomp, const char *name, int flags) {
     cs_init();
     struct pcg_colorspace *c = pcg_obj_new(PCG_CLS_COLORSPACE, sizeof *c);

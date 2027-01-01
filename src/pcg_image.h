@@ -17,6 +17,7 @@ struct pcg_image {
     pcg_colorspace_ref cs; pcg_bitmap_info info; pcg_provider_ref prov;
     size_t off; /* byte offset of the first pixel in the provider's data (sub-images) */
     pcg_float *decode; bool interpolate; int intent; bool mask;
+    pcg_cf props; /* CGImageSetProperty */
     pcg_image_ref clip; /* CGImageCreateWithMask: the mask applied when drawing */
     float headroom; bool has_headroom; /* set by the *ContentHeadroom calls; otherwise it follows the colour space */
     pcg_float *keys; /* CGImageCreateWithMaskingColors: min, max per component (raw samples) */

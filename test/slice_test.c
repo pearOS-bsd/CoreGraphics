@@ -1570,6 +1570,9 @@ void pdfoutline(void), colorconversion(void); /* test/outline.c */
 #include "pathlines.inc"
 #include "spi.inc"
 #include "region.inc"
+#ifdef __APPLE__ /* needs the fonts and CoreFoundation strings of a Mac */
+#include "fontspi.inc"
+#endif
 #ifdef __APPLE__
 #include "nulls.c.inc"
 #endif
@@ -1584,6 +1587,9 @@ int main(int argc, char **argv) {
     if (all || !strcmp(which, "dashpaths")) { dashpaths(); headroom_gradient(); }
     if (all || !strcmp(which, "spi")) spi();
     if (all || !strcmp(which, "region")) region();
+#ifdef __APPLE__
+    if (all || !strcmp(which, "fontspi")) fontspi();
+#endif
 #ifdef __APPLE__ /* some of the getters exist only with CoreFoundation */
     if (all || !strcmp(which, "nulls")) nulls();
 #endif

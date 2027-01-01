@@ -6,10 +6,10 @@
 #include "pcg_font.h"
 #include "pcg_image.h"
 
-static void font_fin(void *o) { struct pcg_font *f = o; hb_font_destroy(f->font); hb_face_destroy(f->face); }
+static void font_fin(void *o) { struct pcg_font *f = o; if (f->parser) f->parser_release(f->parser); hb_font_destroy(f->font); hb_face_destroy(f->face); }
 static void font_init(void) { pcg_obj_class(PCG_CLS_FONT, "CGFont", font_fin, NULL); }
 
-static struct pcg_font *font_new(hb_face_t *face) {
+pcg_font_ref pcg_font_new(hb_face_t *face) {
     unsigned n = hb_face_get_glyph_count(face);
     if (!n) { hb_face_destroy(face); return NULL; }
     font_init();
@@ -21,7 +21,7 @@ static struct pcg_font *font_new(hb_face_t *face) {
     return f;
 }
 static struct pcg_font *font_from_blob(hb_blob_t *b, unsigned index) {
-    struct pcg_font *f = font_new(hb_face_create(b, index));
+    struct pcg_font *f = pcg_font_new(hb_face_create(b, index));
     if (f) f->index = index;
     hb_blob_destroy(b);
     return f;
@@ -405,7 +405,7 @@ PCG_EXPORT pcg_font_ref PCG(CGFontCreateCopyWithVariations)(pcg_font_ref f, pcg_
         if (v && CFNumberGetValue(v, kCFNumberDoubleType, &x)) coords[i] = (float)fmin(fmax(x, a[i].min_value), a[i].max_value);
         if (name) CFRelease(name);
     }
-    struct pcg_font *copy = font_new(hb_face_reference(f->face));
+    struct pcg_font *copy = pcg_font_new(hb_face_reference(f->face));
     if (copy) { copy->index = f->index; if (n) hb_font_set_var_coords_design(copy->font, coords, n); }
     return copy;
 }

@@ -72,6 +72,10 @@ const uint8_t *pcg_provider_bytes(pcg_provider_ref p) {
 size_t pcg_provider_size(pcg_provider_ref p) { pcg_provider_bytes(p); return p->size; }
 
 static void img_fin(void *o) {
+#ifdef PCG_HAVE_CF
+    if (((struct pcg_image *)o)->props) CFRelease(((struct pcg_image *)o)->props);
+#endif
+
     struct pcg_image *i = o;
     pcg_obj_release(i->cs); pcg_obj_release(i->prov); pcg_obj_release(i->clip); free(i->decode); free(i->keys);
 }
