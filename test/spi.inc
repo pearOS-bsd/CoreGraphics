@@ -7,6 +7,7 @@ size_t CGContextGetLineDashCount(CGContextRef); void CGContextGetLineDashPattern
 bool CGFloatIsValid(CGFloat); size_t CGBitmapGetAlignedBytesPerRow(size_t);
 bool CGColorSpaceEqualToColorSpace(CGColorSpaceRef, CGColorSpaceRef);
 #endif
+const void *th_string(const char *);
 static void spi(void) {
     static unsigned char px[8 * 8 * 4];
     CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB(), gray = CGColorSpaceCreateDeviceGray();
