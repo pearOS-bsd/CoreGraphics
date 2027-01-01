@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compare two test outputs (apple.txt ours.txt): per tag group, count equal lines; floats may differ by --ulp."""
-import sys, struct, collections, re
+import sys, struct, collections, re, hashlib
 def parse(path):
     d = collections.OrderedDict()
     for ln in open(path):
@@ -41,7 +41,18 @@ def same(a, b, tol):
     return worst <= tol, worst
 def group(k):
     return re.sub(r"\d+", "#", k)
+# live input state of the window server: Apple's own answers change from run to run
+VOLATILE = re.compile(r"^ev\.")
+def mark(k, y):
+    return "%s %s" % (k, hashlib.sha1(y.encode("utf-8", "replace")).hexdigest()[:8])
 def main():
+    known_path = write_path = None
+    for opt in ("--known", "--write-known"):
+        if opt in sys.argv:
+            i = sys.argv.index(opt)
+            if opt == "--known": known_path = sys.argv[i + 1]
+            else: write_path = sys.argv[i + 1]
+            del sys.argv[i:i + 2]
     a, b = parse(sys.argv[1]), parse(sys.argv[2])
     tol = int(sys.argv[3]) if len(sys.argv) > 3 else 0
     stats = collections.OrderedDict(); bad = []; maxulp = 0
@@ -62,5 +73,18 @@ def main():
         print("DIFF %s\n   apple %s\n   ours  %s" % (k, x, y))
     near_ok = sum(1 for k in a if k in b and near(a[k], b[k], 1e-12))
     print("SUMMARY %d/%d lines equal (ulp tolerance %d, worst seen %d); %d/%d equal within 1e-12 relative" % (eq, tot, tol, maxulp, near_ok, tot))
+    marks = {mark(k, y): (k, x, y) for k, x, y in bad if not VOLATILE.match(k)}
+    if write_path:
+        with open(write_path, "w") as f:
+            f.write("".join(m + "\n" for m in sorted(marks)))
+        print("wrote %d known differences to %s" % (len(marks), write_path))
+    if known_path:
+        known = set(open(known_path).read().split("\n")) - {""}
+        new = [marks[m] for m in marks if m not in known]
+        gone = len(known - set(marks))
+        for k, x, y in new[:60]:
+            print("NEW %s\n   apple %s\n   ours  %s" % (k, x, y))
+        print("KNOWN %d differences listed in %s: %d new, %d no longer seen" % (len(known), known_path, len(new), gone))
+        sys.exit(1 if new else 0)
     sys.exit(0 if not bad else 1)
 main()

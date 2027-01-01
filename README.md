@@ -8,6 +8,13 @@ levels; list in `docs/reexports.tsv`).  "Exists" does not mean "complete": see "
 one piece of a cache of our own for pearOS (see `docs/development/CACHE-LIBRARIES.md` in
 https://github.com/pearOS-bsd/docs).  Nothing on pearOS uses it yet.
 
+## Differential gate
+
+CI compares Apple's answers with ours and fails on any differing line that `tools/known-<arch>.txt` does not list
+(one line per known difference: test key and a hash of our answer; the `ev.` keys are live window server state and are
+not gated).  A job also writes `known-<arch>.txt` into its artifact: after an intended change, copy it over
+`tools/`.  Fewer differences never fail; shrink the lists when they shrink.
+
 ## What is done and what is not
 
 The differential test (`sh tools/diff-run.sh` on a Mac, workflow `cg-diff.yml`) runs the same program against Apple's

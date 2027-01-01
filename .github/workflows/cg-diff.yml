@@ -53,13 +53,19 @@ jobs:
         run: |
           for sec in geometry affine pixels paths colors; do ./build/test_ours $sec > /dev/null 2>&1 || echo "section $sec failed $?"; done
           lldb -b -o run -o bt -- ./build/test_ours pixels 2>&1 | tail -30 || true
+      # a difference that tools/known-<arch>.txt does not list fails the job (README: "Differential gate")
       - name: Compare Apple vs ours (static)
-        run: python3 tools/cmp.py apple.txt ours.txt ${ULP:-0} 60 | tee cmp-static.txt
-        continue-on-error: true
+        run: |
+          set -o pipefail
+          python3 tools/cmp.py apple.txt ours.txt ${ULP:-0} 60 --write-known known-$(uname -m).txt > /dev/null || true
+          python3 tools/cmp.py apple.txt ours.txt ${ULP:-0} 60 --known tools/known-$(uname -m).txt | tee cmp-static.txt
       - name: Compare Apple vs ours (interposed over Apple's process)
-        run: python3 tools/cmp.py apple.txt interposed.txt ${ULP:-0} 60 | tee cmp-interposed.txt
-        continue-on-error: true
+        if: always()
+        run: |
+          set -o pipefail
+          python3 tools/cmp.py apple.txt interposed.txt ${ULP:-0} 60 --known tools/known-$(uname -m).txt | tee cmp-interposed.txt
       - uses: actions/upload-artifact@v4
+        if: always()
         with: { name: 'cg-diff-${{ matrix.os }}', path: '*.txt' }
   portable:
     runs-on: ubuntu-latest
