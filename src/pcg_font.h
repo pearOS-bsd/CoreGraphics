@@ -9,7 +9,13 @@ struct pcg_font {
     hb_face_t *face;
     hb_font_t *font;           /* scale = units per em */
     unsigned upem, nglyphs, index;
+    void *parser;              /* FontParser's object for the same font (macOS only) */
+    void (*parser_release)(void *);
+    int hmetrics[5];           /* CGFontGetHMetrics; [4] set when read */
 };
+/* a font over a face, which it takes */
+pcg_font_ref pcg_font_new(hb_face_t *face);
+const char *pcg_cs_name_of(pcg_colorspace_ref cs);
 /* an outline, flattened or with its curves, through the affine m (font units to the target space) */
 void pcg_font_outline(struct pcg_font *f, unsigned glyph, pcg_affine m, pcg_path_ref path);
 /* the same with the smoothing dilation: swept by [-dx, dx] horizontally and [0, dy] against the y axis */

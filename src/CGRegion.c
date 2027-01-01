@@ -272,6 +272,30 @@ PCG_EXPORT struct pcg_region_enum * PCG(CGRegionEnumeratorCreate)(pcg_region_ref
 PCG_EXPORT pcg_rect * PCG(CGRegionEnumeratorGetNextRect)(struct pcg_region_enum *e) { PCG_CALL(); return enum_next(e); }
 PCG_EXPORT void PCG(CGRegionEnumeratorRelease)(struct pcg_region_enum *e) { PCG_CALL(); enum_free(e); }
 
+/* the walk AppKit uses: a value, rectangle by rectangle as x0, y0, x1, y1, no allocation */
+PCG_EXPORT pcg_region_fwd PCG(CGRegionForwardEnumeratorMake)(pcg_region_ref r) {
+    PCG_CALL();
+    pcg_region_fwd e = {0};
+    const int32_t *s = r ? shape(r) : NULL;
+    if (s && s[s[1]] != INT32_MAX) { e.band = s; e.next = s + s[1]; }
+    return e;
+}
+PCG_EXPORT bool PCG(CGRegionForwardEnumeratorGetNextBounds)(pcg_region_fwd *e, int *x0, int *y0, int *x1, int *y1) {
+    PCG_CALL();
+    if (!e || !e->band) return false;
+    while (!e->left) {
+        const int32_t *after = e->next + e->next[1];
+        if (*after == INT32_MAX) { e->next = after; e->band = NULL; return false; }
+        int n = e->next[1] - 2;
+        if (n) { e->band = e->next; e->left = n; }
+        e->next = after;
+    }
+    *x0 = e->next[-e->left]; *x1 = e->next[1 - e->left];
+    *y0 = e->band[0]; *y1 = e->next[0];
+    e->left -= 2;
+    return true;
+}
+
 /* ---- CGSRegion: the same objects, answers as CGError (0, 1000 failure, 1001 bad argument) ---- */
 static int give(region r, region *out) { *out = r; return r ? 0 : 1000; }
 #define OUT_OR_BAD if (!out) return 1001

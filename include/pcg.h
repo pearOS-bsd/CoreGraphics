@@ -69,6 +69,8 @@ typedef uint32_t pcg_bitmap_info;
 typedef struct pcg_layer *pcg_layer_ref;
 typedef struct pcg_region *pcg_region_ref;
 struct pcg_region_enum;
+/* a walk over the records that the caller keeps on its stack (CGRegionForwardEnumerator) */
+typedef struct { const int32_t *band, *next; int left; } pcg_region_fwd;
 typedef struct { unsigned version; const void *(*getBytePointer)(void *info); void (*releaseBytePointer)(void *info, const void *pointer);
     size_t (*getBytesAtPosition)(void *info, void *buffer, off_t position, size_t count); void (*releaseInfo)(void *info); } pcg_direct_callbacks;
 typedef struct { unsigned version; size_t (*getBytes)(void *info, void *buffer, size_t count); off_t (*skipForward)(void *info, off_t count);

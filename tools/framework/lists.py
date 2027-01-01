@@ -38,7 +38,11 @@ for kind, paths in (("p", programs), ("f", frameworks)):
         for m in re.findall(r"\s_(\S+)\s+(?:\[weak-import\]\s+)?\(from CoreGraphics\)", run("dyld_info", "-imports", path)):
             if m not in ours and m not in reex:
                 count[kind][m].add(os.path.basename(path))
-names = sorted(set(count["p"]) | set(count["f"]), key=lambda n: (-len(count["p"][n]), -len(count["f"][n]), n))
+# Every other export of Apple's too: the shared cache binds to them through its patch table, which no list of imports
+# shows, and dyld puts 0xbad4007 where a replacement lacks one.  Swift names are the overlay's and stay out.
+everything = re.findall(r"^\s+0x[0-9A-Fa-f]+\s+_(\S+)", run("dyld_info", "-exports", cg), re.M)
+exported = {n for n in everything if not n.startswith(("$", "_$", "_Z", "__swift", "OBJC_METACLASS"))} - ours - set(reex)
+names = sorted(set(count["p"]) | set(count["f"]) | exported, key=lambda n: (-len(count["p"][n]), -len(count["f"][n]), n))
 probe = here + "/symbols"
 subprocess.check_call(["clang", "-O1", "-framework", "CoreFoundation", "-o", probe, here + "/symbols.c"])
 kinds = {}  # one line a name
@@ -51,4 +55,4 @@ with open(here + "/imports.tsv", "w") as f:
         k = kinds.get(n, ("unknown", ""))
         f.write("%s\t%d\t%d\t%s\t%s\t%s\n" % (n, len(count["p"][n]), len(count["f"][n]), k[0], k[1],
                                             ",".join(sorted(count["p"][n])[:6])))
-print(len(reex), "re-exports,", len(names), "imported names missing")
+print(len(reex), "re-exports,", len(names), "names missing")

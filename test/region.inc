@@ -23,6 +23,18 @@ void *CGSRegionEnumerator(th_region);
 CGRect *CGSNextRect(void *);
 void CGSReleaseRegionEnumerator(void *);
 #endif
+#ifdef PCG_APPLE_TEST
+typedef struct { const int32_t *band, *next; int left; } pcg_region_fwd;
+pcg_region_fwd CGRegionForwardEnumeratorMake(th_region);
+bool CGRegionForwardEnumeratorGetNextBounds(pcg_region_fwd *, int *, int *, int *, int *);
+#endif
+static void region_walk(const char *tag, th_region r) {
+    pcg_region_fwd e = CGRegionForwardEnumeratorMake(r);
+    int v[4] = {7, 7, 7, 7};
+    printf("region.walk%s", tag);
+    for (int n = 0; n < 64 && CGRegionForwardEnumeratorGetNextBounds(&e, &v[0], &v[1], &v[2], &v[3]); n++) printf(" %d,%d,%d,%d", v[0], v[1], v[2], v[3]);
+    printf(" | %d %d\n", CGRegionForwardEnumeratorGetNextBounds(&e, &v[0], &v[1], &v[2], &v[3]), v[0]);
+}
 static void region_dump(const char *tag, th_region r) {
     if (!r) { printf("region.%s NULL\n", tag); return; }
     const void *data = 0;
@@ -74,6 +86,7 @@ static void region(void) {
         while ((x = CGSNextRect(it))) printf(" %g,%g,%g,%g", x->origin.x, x->origin.y, x->size.width, x->size.height);
         printf("\n");
         CGSReleaseRegionEnumerator(it);
+        for (int k = 0; k < 5; k++) { snprintf(tag, sizeof tag, "%d.%d", i, k); region_walk(tag, out[k]); }
         for (int k = 0; k < 5; k++) CGRegionRelease(out[k]);
         CGRegionRelease(ab); CGRegionRelease(a); CGRegionRelease(b); CGRegionRelease(c);
     }
@@ -95,4 +108,9 @@ static void region(void) {
     CGRect three[3] = {{{0,0},{4,4}},{{8,8},{4,4}},{{2,2},{4,4}}};
     region_dump("rects", CGRegionCreateWithRects(three, 3));
     region_dump("rects0", CGRegionCreateWithRects(three, 0));
+    region_walk("null", 0);
+    region_walk("empty", CGRegionCreateEmptyRegion());
+    region_walk("rects", CGRegionCreateWithRects(three, 3));
+    CGRect apart[4] = {{{0,0},{2,2}},{{4,0},{2,2}},{{0,6},{2,2}},{{3,6},{1,3}}};
+    region_walk("apart", CGRegionCreateWithRects(apart, 4));
 }
