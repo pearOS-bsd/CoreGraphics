@@ -19,6 +19,12 @@ jobs:
         run: python3 tools/inventory.py include/pcg_decls.h | tee inventory.txt
       - name: Build
         run: make build/test_apple build/test_ours build/libpearCG_interpose.dylib
+      - name: Build CoreGraphics.framework (Apple's install name)
+        run: |
+          make framework
+          dyld_info -exports build/CoreGraphics.framework/Versions/A/CoreGraphics > fw-exports.txt
+          grep -q "re-export.*_CGSMainConnectionID" fw-exports.txt
+          grep -q "_CGRegionCreateWithRect" fw-exports.txt
       - name: Run Apple's
         run: |
           ./build/test_apple all > apple.txt 2> apple.err; cat apple.err

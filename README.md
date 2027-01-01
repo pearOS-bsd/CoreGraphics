@@ -8,6 +8,15 @@ levels; list in `docs/reexports.tsv`).  "Exists" does not mean "complete": see "
 one piece of a cache of our own for pearOS (see `docs/development/CACHE-LIBRARIES.md` in
 https://github.com/pearOS-bsd/docs).  Nothing on pearOS uses it yet.
 
+## CoreGraphics.framework
+
+`make framework` (macOS) builds `build/CoreGraphics.framework` under Apple's install name, to load in place of Apple's
+with `DYLD_FRAMEWORK_PATH`.  It re-exports what Apple's re-exports from SkyLight (`tools/framework/reexports.tsv`) and
+has every name that programs and frameworks of macOS 26.7.2 import (`tools/framework/imports.tsv`, made by
+`tools/framework/lists.py`).  The names we have not written are stubs: a function answers 0, and with
+`PCG_STUB_TRACE=1` says once that it was called.  **It is not yet a replacement**: Apple's TextEdit, Calculator and
+Preview load it and then stop (see "Round 16" in `docs/development/COREGRAPHICS-PARITY.md`).
+
 ## Differential gate
 
 CI compares Apple's answers with ours and fails on any differing line that `tools/known-<arch>.txt` does not list
