@@ -1,5 +1,9 @@
 /* CGRegion and CGSRegion, calls without a public header.  Included by slice_test.c.  BSD-2-Clause. */
+#ifdef PCG_APPLE_TEST
 typedef void *th_region;
+#else
+typedef pcg_region_ref th_region;
+#endif
 #ifdef PCG_APPLE_TEST
 th_region CGRegionCreateWithRect(CGRect), CGRegionCreateEmptyRegion(void), CGRegionCreateWithRects(const CGRect *, size_t);
 th_region CGRegionCreateUnionWithRegion(th_region, th_region), CGRegionCreateIntersectionWithRegion(th_region, th_region);

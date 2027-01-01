@@ -12,7 +12,8 @@ for m in re.finditer(r"^PCG_EXPORT (?:const )?" + rets + r"\s*(\*?)\s*PCG\((CG\w
         ret = "const void *"
     if re.search(r"Get|Is|Copy|Retain", name) and not re.search(r"Release|TypeID", name):
         # not compared: a crash on macOS, or a value of the running system
-        if name not in ("CGColorGetConstantColor", "CGEventSourceGetKeyboardType", "CGPDFStringCopyTextString", "CGPDFScannerGetContentStream"):
+        if name not in ("CGColorGetConstantColor", "CGEventSourceGetKeyboardType", "CGPDFStringCopyTextString", "CGPDFScannerGetContentStream",
+                        "CGColorGetContentHeadroom", "CGGradientGetContentHeadroom")  :  # the last two: newer than some SDKs
             names.append((name, ret))
 kind = lambda r: "f" if r in ("pcg_float", "double", "float") else "r" if r in ("pcg_rect", "pcg_point", "pcg_size", "pcg_affine") else "i"
 with open("test/nulls.inc", "w") as f, open("test/nulls.decl.inc", "w") as d:

@@ -67,7 +67,7 @@ $(OUT)/test_apple: test/slice_test.c test/more.inc test/pdf.inc test/pattern.inc
 $(OUT)/libpearCG_interpose.dylib: $(SRC) $(OUT)/harfbuzz.o $(CLIP) include/pcg.h include/pcg_decls.h tools/gen-interpose.py
 	mkdir -p $(OUT)
 	python3 tools/gen-interpose.py include/pcg_decls.h > $(OUT)/interpose.c
-	$(CC) -O1 -std=gnu11 -DPCG_PREFIX -DPCG_USE_CF -Iinclude -Isrc -I$(HB) -dynamiclib -install_name @rpath/libpearCG_interpose.dylib \
+	$(CC) -O1 -std=gnu11 -DPCG_PREFIX -DPCG_USE_CF -DPCG_HAVE_CF -Iinclude -Isrc -I$(HB) -dynamiclib -install_name @rpath/libpearCG_interpose.dylib \
 	  -o $@ $(SRC) $(OUT)/interpose.c $(OUT)/harfbuzz.o $(CLIP) -framework CoreGraphics -framework CoreFoundation -lz -Wl,-undefined,dynamic_lookup
 
 # macOS only: CoreGraphics.framework under Apple's install name (what pearOS loads with DYLD_FRAMEWORK_PATH)

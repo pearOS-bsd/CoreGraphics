@@ -43,11 +43,9 @@ extern float nul_CGImageGetContentHeadroom(const void *) NUL_SYM("CGImageGetCont
 extern unsigned int nul_CGImageGetByteOrderInfo(const void *) NUL_SYM("CGImageGetByteOrderInfo");
 extern unsigned int nul_CGImageGetPixelFormatInfo(const void *) NUL_SYM("CGImageGetPixelFormatInfo");
 extern const void * nul_CGImageGetUTType(const void *) NUL_SYM("CGImageGetUTType");
-extern float nul_CGColorGetContentHeadroom(const void *) NUL_SYM("CGColorGetContentHeadroom");
 extern float nul_CGContextGetEDRTargetHeadroom(const void *) NUL_SYM("CGContextGetEDRTargetHeadroom");
 extern const void * nul_CGDataProviderGetInfo(const void *) NUL_SYM("CGDataProviderGetInfo");
 extern const void * nul_CGColorSpaceCreateCopyWithStandardRange(const void *) NUL_SYM("CGColorSpaceCreateCopyWithStandardRange");
-extern float nul_CGGradientGetContentHeadroom(const void *) NUL_SYM("CGGradientGetContentHeadroom");
 extern const void * nul_CGFontRetain(const void *) NUL_SYM("CGFontRetain");
 extern size_t nul_CGFontGetNumberOfGlyphs(const void *) NUL_SYM("CGFontGetNumberOfGlyphs");
 extern unsigned int nul_CGFontGetUnitsPerEm(const void *) NUL_SYM("CGFontGetUnitsPerEm");
