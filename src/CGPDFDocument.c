@@ -9,6 +9,9 @@ static void doc_fin(void *o) {
     for (size_t i = 0; i < d->npages; i++) pcg_obj_release(d->pages[i]);
     free(d->pages); free(d->xref); pdf_arena_free(&d->arena);
     pcg_obj_release(d->provider);
+#ifdef PCG_USE_CF
+    if (d->outline) CFRelease(d->outline);
+#endif
 }
 void pdf_doc_init(void) {
     pcg_obj_class(PCG_CLS_PDFDOC, "CGPDFDocument", doc_fin, NULL);
@@ -58,6 +61,76 @@ PCG_EXPORT struct CGPDFPage *PCG(CGPDFDocumentGetPage)(struct CGPDFDocument *d, 
 PCG_EXPORT struct CGPDFDictionary *PCG(CGPDFDocumentGetCatalog)(struct CGPDFDocument *d) { PCG_CALL(); return d ? d->catalog : NULL; }
 PCG_EXPORT struct CGPDFDictionary *PCG(CGPDFDocumentGetInfo)(struct CGPDFDocument *d) { PCG_CALL(); return d ? d->info : NULL; }
 PCG_EXPORT struct CGPDFArray *PCG(CGPDFDocumentGetID)(struct CGPDFDocument *d) { PCG_CALL(); return d && d->trailer ? pdf_dict_array(d->trailer, "ID") : NULL; }
+
+#ifdef PCG_USE_CF
+/* ---- outline ---- */
+static CFMutableDictionaryRef new_dictionary(void) {
+    return CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+}
+/* the page number or URL an item leads to, NULL when it leads nowhere known */
+static CFTypeRef outline_target(struct CGPDFDocument *d, struct CGPDFDictionary *item) {
+    struct CGPDFArray *dest = pdf_dict_array(item, "Dest");
+    struct CGPDFDictionary *action = pdf_dict_dict(item, "A");
+    if (!dest && action) {
+        const char *kind = pdf_dict_name(action, "S");
+        pdfobj *uri = pdf_dict_get(action, "URI");
+        if (kind && !strcmp(kind, "URI") && uri && uri->type == PDF_STRING) {
+            CFStringRef s = PCG(CGPDFStringCopyTextString)(&uri->u.str);
+            CFTypeRef r = s ? CFURLCreateWithString(NULL, s, NULL) : NULL;
+            if (s) CFRelease(s);
+            return r;
+        }
+        if (kind && !strcmp(kind, "GoTo")) dest = pdf_dict_array(action, "D");
+    }
+    pdfobj *page = dest ? pdf_array_get(dest, 0) : NULL;
+    if (!page || page->type != PDF_DICT) return NULL;
+    for (size_t i = 0; i < d->npages; i++) {
+        if (d->pages[i]->dict != &page->u.dict) continue;
+        long n = (long)i + 1;
+        return CFNumberCreate(NULL, kCFNumberLongType, &n);
+    }
+    return NULL;
+}
+static CFArrayRef outline_children(struct CGPDFDocument *d, struct CGPDFDictionary *parent, int depth, int *budget) {
+    struct CGPDFDictionary *item = depth < 64 ? pdf_dict_dict(parent, "First") : NULL;
+    if (!item) return NULL;
+    CFMutableArrayRef a = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+    for (; item && (*budget)-- > 0; item = pdf_dict_dict(item, "Next")) {
+        pdfobj *title = pdf_dict_get(item, "Title");
+        CFTypeRef to = outline_target(d, item);
+        CFStringRef t = to && title && title->type == PDF_STRING ? PCG(CGPDFStringCopyTextString)(&title->u.str) : NULL;
+        if (t) {
+            CFMutableDictionaryRef e = new_dictionary();
+            CFDictionarySetValue(e, CFSTR("Title"), t);
+            CFDictionarySetValue(e, CFSTR("Destination"), to);
+            CFArrayRef kids = outline_children(d, item, depth + 1, budget);
+            if (kids) { CFDictionarySetValue(e, CFSTR("Children"), kids); CFRelease(kids); }
+            CFArrayAppendValue(a, e);
+            CFRelease(e);
+            CFRelease(t);
+        }
+        if (to) CFRelease(to);
+    }
+    if (CFArrayGetCount(a)) return a;
+    CFRelease(a);
+    return NULL;
+}
+PCG_EXPORT pcg_cf PCG(CGPDFDocumentGetOutline)(struct CGPDFDocument *d) {
+    PCG_CALL();
+    if (!d || !d->catalog) return NULL;
+    if (d->outline) return d->outline;
+    struct CGPDFDictionary *root = pdf_dict_dict(d->catalog, "Outlines");
+    int budget = 100000;
+    if (!root) return NULL;
+    CFArrayRef kids = outline_children(d, root, 0, &budget); /* an empty outline has an empty list */
+    if (!kids) kids = CFArrayCreate(NULL, NULL, 0, &kCFTypeArrayCallBacks);
+    CFMutableDictionaryRef top = new_dictionary();
+    CFDictionarySetValue(top, CFSTR("Children"), kids);
+    CFRelease(kids);
+    d->outline = top;
+    return top;
+}
+#endif
 
 /* ---- pages ---- */
 PCG_EXPORT struct CGPDFPage *PCG(CGPDFPageRetain)(struct CGPDFPage *p) { PCG_CALL(); if (p) { pcg_obj_retain(p->doc); pcg_obj_retain(p); } return p; }

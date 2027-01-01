@@ -91,6 +91,8 @@ struct pdfw {
     struct str info;                /* entries of the information dictionary */
     char *names; size_t names_len;  /* named destinations */
     struct str dests;
+    pcg_cf outline;                 /* as given to CGPDFContextSetOutline */
+    uint8_t *meta; size_t meta_len; /* the XMP metadata stream */
 };
 
 static void out(struct pdfw *w, const void *p, size_t n) {
@@ -318,6 +320,74 @@ static int write_tags(struct pdfw *w) {
     return root;
 }
 
+#ifdef PCG_USE_CF
+static void text(struct str *s, CFStringRef v);
+/* The outline as macOS writes it.  An item without a title or a destination it can write is left out, with its
+ * children.  Destinations are a page number (with an optional rectangle) or a URL. */
+static bool outline_kept(CFDictionaryRef d) {
+    if (!d || CFGetTypeID(d) != CFDictionaryGetTypeID()) return false;
+    CFTypeRef t = CFDictionaryGetValue(d, CFSTR("Title")), to = CFDictionaryGetValue(d, CFSTR("Destination"));
+    return t && CFGetTypeID(t) == CFStringGetTypeID() && to && (CFGetTypeID(to) == CFNumberGetTypeID() || CFGetTypeID(to) == CFURLGetTypeID());
+}
+static int write_outline_level(struct pdfw *w, CFDictionaryRef node, int self, int *first, int *last, int depth) {
+    CFTypeRef kids = CFDictionaryGetValue(node, CFSTR("Children"));
+    if (depth > 64 || !kids || CFGetTypeID(kids) != CFArrayGetTypeID()) return 0;
+    CFIndex n = CFArrayGetCount(kids), kept = 0;
+    CFDictionaryRef *items = malloc((size_t)(n ? n : 1) * sizeof *items);
+    int *obj = malloc((size_t)(n ? n : 1) * sizeof *obj);
+    if (!items || !obj) { free(items); free(obj); return 0; }
+    for (CFIndex i = 0; i < n; i++) {
+        CFDictionaryRef d = CFArrayGetValueAtIndex(kids, i);
+        if (outline_kept(d)) { items[kept] = d; obj[kept++] = new_obj(w); }
+    }
+    for (CFIndex i = 0; i < kept; i++) {
+        CFDictionaryRef d = items[i];
+        CFTypeRef to = CFDictionaryGetValue(d, CFSTR("Destination"));
+        int kf = 0, kl = 0, count = write_outline_level(w, d, obj[i], &kf, &kl, depth + 1);
+        struct str s = {0};
+        s_add(&s, "<< /Title ", 10);
+        text(&s, CFDictionaryGetValue(d, CFSTR("Title")));
+        if (CFGetTypeID(to) == CFNumberGetTypeID()) {
+            long page = 0;
+            CFNumberGetValue(to, kCFNumberLongType, &page);
+            int ref = page >= 1 && (size_t)page <= w->npages ? w->pages[page - 1] : 0;
+            if (!ref) { ref = new_obj(w); obj_text(w, ref, "null"); }
+            CFTypeRef r = CFDictionaryGetValue(d, CFSTR("DestinationRect"));
+            pcg_rect rect;
+            if (r && CFGetTypeID(r) == CFDictionaryGetTypeID() && PCG(CGRectMakeWithDictionaryRepresentation)(r, &rect)) {
+                double v[4] = {rect.origin.x, rect.origin.y, rect.origin.x + rect.size.width, rect.origin.y + rect.size.height};
+                s_fmt(&s, " /Dest [%d 0 R /FitR ", ref); s_nums(&s, 4, v); s_add(&s, "]", 1);
+            } else s_fmt(&s, " /Dest [%d 0 R /XYZ null null null]", ref);
+        } else {
+            char b[2048];
+            if (!CFStringGetCString(CFURLGetString(to), b, sizeof b, kCFStringEncodingUTF8)) b[0] = 0;
+            s_add(&s, " /A << /S /URI /URI ", 20);
+            s_string(&s, (const unsigned char *)b, strlen(b));
+            s_add(&s, " >>", 3);
+        }
+        s_fmt(&s, " /Parent %d 0 R", self);
+        if (count) s_fmt(&s, " /First %d 0 R /Last %d 0 R /Count %d", kf, kl, count);
+        if (i) s_fmt(&s, " /Prev %d 0 R", obj[i - 1]);
+        if (i + 1 < kept) s_fmt(&s, " /Next %d 0 R", obj[i + 1]);
+        s_add(&s, " >>", 3);
+        obj_text(w, obj[i], s.d);
+        free(s.d);
+    }
+    if (kept) { *first = obj[0]; *last = obj[kept - 1]; }
+    free(items); free(obj);
+    return (int)kept;
+}
+static int write_outline(struct pdfw *w) {
+    if (!w->outline) return 0;
+    int root = new_obj(w), first = 0, last = 0, count = write_outline_level(w, w->outline, root, &first, &last, 0);
+    char b[128];
+    if (count) snprintf(b, sizeof b, "<< /First %d 0 R /Last %d 0 R /Count -%d >>", first, last, count);
+    else snprintf(b, sizeof b, "<< >>");
+    obj_text(w, root, b);
+    return root;
+}
+#endif
+
 static void close_file(struct pcg_context *c) {
     struct pdfw *w = c->pdf;
     if (w->closed) return;
@@ -330,8 +400,15 @@ static void close_file(struct pcg_context *c) {
     s_fmt(&d, "] /Count %zu >>", w->npages);
     obj_text(w, 2, d.d);
     int tree = w->ntags ? write_tags(w) : 0;
+    int outline = 0, meta = 0;
+#ifdef PCG_USE_CF
+    outline = write_outline(w);
+#endif
+    if (w->meta) { meta = new_obj(w); obj_stream(w, meta, "/Type /Metadata /Subtype /XML", w->meta, w->meta_len); }
     d.n = 0;
     s_add(&d, "<< /Type /Catalog /Pages 2 0 R", 30);
+    if (outline) s_fmt(&d, " /Outlines %d 0 R", outline);
+    if (meta) s_fmt(&d, " /Metadata %d 0 R", meta);
     if (tree) s_fmt(&d, " /MarkInfo << /Marked true >> /StructTreeRoot %d 0 R", tree);
     if (w->dests.n) { s_add(&d, " /Dests <<", 10); s_add(&d, w->dests.d, w->dests.n); s_add(&d, " >>", 3); }
     s_add(&d, " >>", 3);
@@ -368,7 +445,11 @@ void pdfw_free(struct pcg_context *c) {
     free(w->tags);
     for (size_t i = 0; i < w->nfonts; i++) { PCG(CGFontRelease)(w->fonts[i].font); free(w->fonts[i].used); }
     free(w->fonts); free(w->fontres.v);
-    free(w->gs); free(w->info.d); free(w->dests.d); free(w);
+    free(w->gs); free(w->info.d); free(w->dests.d); free(w->meta);
+#ifdef PCG_USE_CF
+    if (w->outline) CFRelease(w->outline);
+#endif
+    free(w);
     c->pdf = NULL;
 }
 
@@ -607,6 +688,8 @@ BOXKEY(kCGPDFTagPropertyActualText, "CGPDFTagPropertyActualText")
 BOXKEY(kCGPDFTagPropertyAlternativeText, "CGPDFTagPropertyAlternativeText")
 BOXKEY(kCGPDFTagPropertyTitleText, "CGPDFTagPropertyTitleText")
 BOXKEY(kCGPDFTagPropertyLanguageText, "CGPDFTagPropertyLanguageText")
+BOXKEY(kCGPDFOutlineTitle, "Title") BOXKEY(kCGPDFOutlineChildren, "Children")
+BOXKEY(kCGPDFOutlineDestination, "Destination") BOXKEY(kCGPDFOutlineDestinationRect, "DestinationRect")
 KEY(kCGPDFContextOwnerPassword) KEY(kCGPDFContextUserPassword) KEY(kCGPDFContextAllowsPrinting) KEY(kCGPDFContextAllowsCopying)
 #ifdef PCG_USE_CF
 /* a text string: ASCII as it is, anything else as UTF-16 with its mark */
@@ -778,6 +861,27 @@ PCG_EXPORT void PCG(CGPDFContextSetURLForRect)(pcg_context_ref c, pcg_cf url, pc
     s_add(&a, " >>", 3);
     annot(c, r, a.d);
     free(a.d);
+}
+PCG_EXPORT void PCG(CGPDFContextSetOutline)(pcg_context_ref c, pcg_cf outline) {
+    PCG_CALL();
+    if (!c || !c->pdf || c->pdf->closed) return;
+#ifdef PCG_USE_CF
+    if (c->pdf->outline) CFRelease(c->pdf->outline);
+    c->pdf->outline = outline ? CFRetain(outline) : NULL;
+#else
+    (void)outline;
+#endif
+}
+PCG_EXPORT void PCG(CGPDFContextAddDocumentMetadata)(pcg_context_ref c, pcg_cf metadata) {
+    PCG_CALL();
+    if (!c || !c->pdf || c->pdf->closed || !metadata) return;
+#ifdef PCG_USE_CF
+    struct pdfw *w = c->pdf;
+    free(w->meta);
+    w->meta_len = (size_t)CFDataGetLength(metadata);
+    w->meta = malloc(w->meta_len ? w->meta_len : 1);
+    if (w->meta) memcpy(w->meta, CFDataGetBytePtr(metadata), w->meta_len);
+#endif
 }
 PCG_EXPORT void PCG(CGPDFContextAddDestinationAtPoint)(pcg_context_ref c, pcg_cf name, pcg_point p) {
     PCG_CALL();

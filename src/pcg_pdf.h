@@ -51,6 +51,7 @@ struct CGPDFDocument {
     struct CGPDFPage **pages; size_t npages;
     int major, minor;
     bool encrypted, unlocked;
+    const void *outline;                  /* the CFDictionary CGPDFDocumentGetOutline made */
 };
 
 pdfobj *pdf_load(struct CGPDFDocument *d, int num);          /* indirect object by number; never a PDF_REF */
