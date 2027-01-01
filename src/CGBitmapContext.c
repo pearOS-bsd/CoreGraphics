@@ -37,8 +37,10 @@ PCG_EXPORT pcg_context_ref PCG(CGBitmapContextCreate)(void *data, size_t width, 
         if (little) { w_a = 3 - w_a; w_r = 3 - w_r; w_g = 3 - w_g; w_b = 3 - w_b; }
         c->off_a = w_a; c->off_r = w_r; c->off_g = w_g; c->off_b = w_b;
     } else {
-        if (alpha != 0 || (order != 0)) { pcg_obj_release(c); return NULL; }
-        c->bpp = 1; c->off_g = 0;
+        /* gray alone, or with premultiplied alpha after (1) or before (2) it */
+        if (alpha > 2 || order != 0) { pcg_obj_release(c); return NULL; }
+        c->bpp = alpha ? 2 : 1; c->premul = alpha != 0;
+        c->off_g = alpha == 2; c->off_a = alpha == 0 ? -1 : alpha == 1;
     }
     c->bpr = bpr ? bpr : (width * c->bpp + 31) & ~(size_t)31; /* measured: 24 -> 32, gray 4 -> 32; more widths in the test */
     if (c->bpr < width * c->bpp) { pcg_obj_release(c); return NULL; }
@@ -195,42 +197,46 @@ static struct src make_src(struct pcg_context *c, bool clear, bool stroke) {
     return s;
 }
 /* any mode but Normal and Copy */
-static void composite_px(struct pcg_context *c, uint8_t *p, int mode, unsigned r, unsigned g, unsigned b, unsigned a, unsigned full, unsigned cov) {
+static void composite_px(struct pcg_context *c, uint8_t *p, int mode, unsigned r, unsigned g, unsigned b, unsigned a, unsigned cov) {
     if (c->model == CS_GRAY) {
-        unsigned d[2] = {p[0], c->bpp > 1 ? p[1] : 255}, s[2] = {r, a};
-        pcg_composite(mode, 1, d, s, full, cov);
-        p[0] = (uint8_t)d[0];
-        if (c->bpp > 1) p[1] = (uint8_t)d[1];
+        unsigned d[2] = {p[c->off_g], c->off_a >= 0 ? p[c->off_a] : 255}, s[2] = {r, a};
+        pcg_composite_gray(mode, c->off_a >= 0, d, s, cov, c->gs->shadow);
+        p[c->off_g] = (uint8_t)d[0];
+        if (c->off_a >= 0) p[c->off_a] = (uint8_t)d[1];
         return;
     }
     unsigned d[4] = {p[c->off_r], p[c->off_g], p[c->off_b], p[c->off_a]}, s[4] = {r, g, b, a};
     if (!c->premul) d[3] = 255;
-    pcg_composite(mode, 3, d, s, full, cov);
+    pcg_composite(mode, 3, d, s, cov);
     p[c->off_r] = (uint8_t)d[0]; p[c->off_g] = (uint8_t)d[1]; p[c->off_b] = (uint8_t)d[2]; p[c->off_a] = (uint8_t)d[3];
 }
 /* composite one pixel: cov8 = 8-bit coverage, cv = exact coverage (gray path) */
 static void blend_px(struct pcg_context *c, uint8_t *p, const struct src *s, unsigned cov8, pcg_float cv) {
-    /* partial coverage (measured): alpha = round(A * cov8), colour = floor(c * alpha) */
-    unsigned sa = cov8 == 255 ? s->fa : rnd32(s->A * (float)cov8);
-    unsigned sr = cov8 == 255 ? s->fr : (unsigned)(s->col[0] * (float)sa), sg = cov8 == 255 ? s->fg : (unsigned)(s->col[1] * (float)sa), sb = cov8 == 255 ? s->fb : (unsigned)(s->col[2] * (float)sa);
-    unsigned keep = s->blend == 17 ? 255 - cov8 : 255 - sa; /* weight of the destination */
-    unsigned o;
     if (s->blend != 0 && s->blend != 17) {
-        if (c->model == CS_GRAY && cov8 != 255) { sr = rnd32((float)(s->fr * cv)); sa = rnd32((float)(s->fa * cv)); }
-        composite_px(c, p, s->blend, sr, sg, sb, sa, s->fa, cov8);
+        composite_px(c, p, s->blend, s->fr, s->fg, s->fb, s->fa, cov8);
         return;
     }
-    if (c->model == CS_GRAY) {
-        /* gray scales by the exact coverage with rounding (RGB truncates): measured */
-        sr = cov8 == 255 ? s->fr : rnd32((float)(s->fr * cv));
-        keep = 255 - (s->blend == 17 ? cov8 : cov8 == 255 ? s->fa : rnd32((float)(s->fa * cv)));
-        o = sr + div255(p[0] * keep); p[0] = o > 255 ? 255 : o;
+    const bool gray = c->model == CS_GRAY;
+    if (gray) { composite_px(c, p, s->blend, s->fr, s->fr, s->fr, s->fa, cov8); return; }
+    const int off[4] = {gray ? c->off_g : c->off_r, gray ? c->off_a : c->off_g, c->off_b, c->off_a}, n = gray ? (c->off_a >= 0 ? 2 : 1) : 4;
+    const unsigned src[4] = {s->fr, gray ? s->fa : s->fg, s->fb, s->fa};
+    /* with a shadow set Apple draws shadow and object through coverage masks, also where they cover a pixel fully */
+    if (cov8 == 255 && !c->gs->shadow) {
+        unsigned keep = s->blend == 17 ? 0 : 255 - s->fa;
+        for (int i = 0; i < n; i++) { unsigned o = src[i] + div255(p[off[i]] * keep); p[off[i]] = o > 255 ? 255 : o; }
         return;
     }
-    o = sr + div255(p[c->off_r] * keep); p[c->off_r] = o > 255 ? 255 : o;
-    o = sg + div255(p[c->off_g] * keep); p[c->off_g] = o > 255 ? 255 : o;
-    o = sb + div255(p[c->off_b] * keep); p[c->off_b] = o > 255 ? 255 : o;
-    o = sa + div255(p[c->off_a] * keep); p[c->off_a] = o > 255 ? 255 : o;
+    /* Normal and Copy with partial coverage, as CGSColorMaskCopyARGB8888 and argb32_mark_constcolormask of macOS 26.7.2
+     * do it: each product keeps its own high byte, opaque black rounds down once more */
+    unsigned weight = s->blend == 17 ? 255 - cov8 : 255 - ((s->fa * cov8 + ((s->fa * cov8) >> 8) + 1) >> 8);
+    unsigned bias = s->fa == 255 && !(s->fr | s->fg | s->fb) ? 1 : 2;
+    for (int i = 0; i < n; i++) {
+        unsigned a = src[i] * cov8, b = p[off[i]] * weight;
+        /* the alpha of the opaque black case is the coverage itself, not its product with 255 */
+        unsigned high = bias == 1 && off[i] == c->off_a ? cov8 : a >> 8;
+        unsigned o = (a + high + b + (b >> 8) + bias) >> 8;
+        p[off[i]] = o > 255 ? 255 : o;
+    }
 }
 static bool no_aa(const struct pcg_context *c) { return c->gs->noaa || c->gs->noaa_allowed; }
 static void paint_raw(struct pcg_context *c, pcg_rect d, bool clear, bool stroke) {
@@ -242,6 +248,8 @@ static void paint_raw(struct pcg_context *c, pcg_rect d, bool clear, bool stroke
         uint8_t *row = (uint8_t *)c->data + (size_t)y * c->bpr;
         for (long x = x0; x < x1; x++) {
             unsigned cov8 = cover8(d, x, y), cc = clipcov(c, x, y);
+            /* a stroked rectangle and a list of rectangles are paths to Apple: coverage in 256ths, not in 255ths */
+            if (c->as_path) { unsigned v = (unsigned)(coverf(d, x, y) * 256.0 + 1e-9); cov8 = v > 255 ? 255 : v; }
             if (cc != 255) cov8 = cov8 * cc / 255;
             double cv = coverf(d, x, y) * clipf(c, x, y);
             if (no_aa(c)) { cov8 = cov8 ? 255 : 0; cv = cov8 ? 1 : 0; } /* without anti-aliasing every touched pixel is painted */
@@ -301,24 +309,22 @@ static void shadow_composite(struct pcg_context *c, const uint8_t *a, size_t str
     if (c->model == CS_GRAY) col[0] = to_gray(g->scolor);
     if (clear) { A = 1; col[0] = col[1] = col[2] = 0; } /* measured: the shadow colour plays no part in ClearRect */
     unsigned SA = rnd32(A * 255.0f), SR = rnd32((col[0] * A) * 255.0f), SG = rnd32((col[1] * A) * 255.0f), SB = rnd32((col[2] * A) * 255.0f);
+    struct src shc = {A, {col[0], col[1], col[2]}, SA, SR, SG, SB, g->blend};
     for (long y = y0; y < y1; y++) for (long x = x0; x < x1; x++) { /* vertical pass and composite */
         double v = 0;
         for (int i = 0; i < n; i++) v += tmp[(y - y0 + i) * dw + (x - x0)] * k[i];
         unsigned cov = (unsigned)(v + 0.5);
         unsigned cc = clipcov(c, x, y);
         if (!cov || !cc) continue;
-        unsigned sa = cov * SA / 255, sr = cov * SR / 255, sg = cov * SG / 255, sb = cov * SB / 255;
-        if (cc != 255) { sa = div255(sa * cc); sr = div255(sr * cc); sg = div255(sg * cc); sb = div255(sb * cc); }
-        if (!sa) continue;
-        unsigned keep = !clear && g->blend == 17 ? 255 - cc : 255 - sa, o;
         uint8_t *p = (uint8_t *)c->data + (size_t)y * c->bpr + (size_t)x * c->bpp;
-        if (clear && c->model != CS_GRAY) { for (int q = 0; q < 4; q++) p[q] = (uint8_t)div255(p[q] * keep); continue; }
-        if (clear) { p[0] = (uint8_t)div255(p[0] * keep); continue; }
-        if (c->model == CS_GRAY) { o = sr + div255(p[0] * keep); p[0] = o > 255 ? 255 : o; continue; }
-        o = sr + div255(p[c->off_r] * keep); p[c->off_r] = o > 255 ? 255 : o;
-        o = sg + div255(p[c->off_g] * keep); p[c->off_g] = o > 255 ? 255 : o;
-        o = sb + div255(p[c->off_b] * keep); p[c->off_b] = o > 255 ? 255 : o;
-        o = sa + div255(p[c->off_a] * keep); p[c->off_a] = o > 255 ? 255 : o;
+        if (cc != 255) cov = cov * cc / 255;
+        if (clear) { /* the shadow takes alpha away */
+            unsigned keep = 255 - cov * SA / 255;
+            if (c->model != CS_GRAY) { for (int q = 0; q < 4; q++) p[q] = (uint8_t)div255(p[q] * keep); } else p[0] = (uint8_t)div255(p[0] * keep);
+            continue;
+        }
+        /* the blurred alpha is the coverage of the shadow colour, whatever the blend mode */
+        if (cov) blend_px(c, p, &shc, cov, cov / 255.0);
     }
     free(k); free(tmp);
 }
@@ -818,7 +824,10 @@ PCG_EXPORT void PCG(CGContextSetGrayStrokeColor)(pcg_context_ref c, pcg_float g,
     pcg_float *f = c->gs->stroke; f[0] = f[1] = f[2] = clamp01(g); f[3] = clamp01(a); c->gs->sisgray = true; c->gs->sgray = clamp01(g); c->gs->ssp = 1;
 }
 PCG_EXPORT void PCG(CGContextStrokeRect)(pcg_context_ref c, pcg_rect r) {
-    PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddRect)(c, r); PCG(CGContextStrokePath)(c);
+    PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddRect)(c, r);
+    if (c) c->as_path = true;
+    PCG(CGContextStrokePath)(c);
+    if (c) c->as_path = false;
 }
 PCG_EXPORT void PCG(CGContextStrokeEllipseInRect)(pcg_context_ref c, pcg_rect r) {
     PCG_CALL(); PCG(CGContextBeginPath)(c); PCG(CGContextAddEllipseInRect)(c, r); PCG(CGContextStrokePath)(c);
@@ -913,7 +922,10 @@ PCG_EXPORT void PCG(CGContextDrawPath)(pcg_context_ref c, int mode) {
     PCG(CGContextBeginPath)(c);
 }
 PCG_EXPORT void PCG(CGContextFillRects)(pcg_context_ref c, const pcg_rect *rects, size_t n) {
-    PCG_CALL(); for (size_t i = 0; rects && i < n; i++) PCG(CGContextFillRect)(c, rects[i]);
+    PCG_CALL();
+    if (c) c->as_path = n > 1;
+    for (size_t i = 0; rects && i < n; i++) PCG(CGContextFillRect)(c, rects[i]);
+    if (c) c->as_path = false;
 }
 PCG_EXPORT void PCG(CGContextStrokeRectWithWidth)(pcg_context_ref c, pcg_rect r, pcg_float w) {
     PCG_CALL(); pcg_float keep = c->gs->lw; c->gs->lw = w; PCG(CGContextStrokeRect)(c, r); c->gs->lw = keep;
@@ -1255,10 +1267,10 @@ static void image_raw(pcg_context_ref c, pcg_rect rect, pcg_image_ref im) {
                 cr = rnd32((float)(to_gray(d) * (float)a));
             }
             unsigned sc = cov == 255 ? cc : cov * cc / 255;
+            uint8_t *p = row + (size_t)x * c->bpp;
+            if (g->blend != 0 && g->blend != 17) { composite_px(c, p, g->blend, cr, cg, cb, a, sc); continue; }
             if (sc != 255) { a = (a * sc + 127) / 255; cr = (cr * sc + 127) / 255; cg = (cg * sc + 127) / 255; cb = (cb * sc + 127) / 255; }
             unsigned keep = 255 - a, o;
-            uint8_t *p = row + (size_t)x * c->bpp;
-            if (g->blend != 0 && g->blend != 17) { composite_px(c, p, g->blend, cr, cg, cb, a, rnd32(v[3] * A), sc); continue; }
             if (c->model == CS_GRAY) { o = cr + div255(p[0] * keep); p[0] = o > 255 ? 255 : o; continue; }
             o = cr + div255(p[c->off_r] * keep); p[c->off_r] = o > 255 ? 255 : o;
             o = cg + div255(p[c->off_g] * keep); p[c->off_g] = o > 255 ? 255 : o;
@@ -1460,7 +1472,7 @@ PCG_EXPORT void PCG(CGContextEndTransparencyLayer)(pcg_context_ref c) {
             if (c->gs->blend != 0 && c->gs->blend != 17) {
                 unsigned q = c->model == CS_GRAY ? rnd32(s[0] * A) : 0, fa = c->model == CS_GRAY ? c->bpp > 1 ? rnd32(s[1] * A) : 255 : rnd32(s[c->off_a] * A);
                 unsigned r = c->model == CS_GRAY ? q : rnd32(s[c->off_r] * A), gn = c->model == CS_GRAY ? 0 : rnd32(s[c->off_g] * A), b = c->model == CS_GRAY ? 0 : rnd32(s[c->off_b] * A);
-                composite_px(c, d, c->gs->blend, div255(r * cc), div255(gn * cc), div255(b * cc), div255(fa * cc), fa, cc);
+                composite_px(c, d, c->gs->blend, r, gn, b, fa, cc);
                 continue;
             }
             if (c->model == CS_GRAY) { unsigned g = rnd32(s[0] * A), v = g + div255(d[0] * 255); d[0] = v > 255 ? 255 : v; continue; }
