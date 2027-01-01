@@ -149,7 +149,26 @@ PCG_EXPORT void PCG(CGContextDrawTiledImage)(pcg_context_ref c, pcg_rect r, pcg_
     c->gs->noaa = noaa;
 }
 
-/* the colour turns around the centre: location 0 at the given angle, growing counterclockwise in user space */
+/* the gradient's colour at location s, premultiplied, as 16 bit table values (255 is 0xff00) */
+static void conic_entry(const struct pcg_gradient *g, int nc, double s, unsigned *e) {
+    s = s < 0 ? 0 : s > 1 ? 1 : s;
+    size_t k = 0;
+    while (k + 1 < g->n && s >= g->loc[k + 1]) k++;
+    size_t k1 = k + 1 < g->n ? k + 1 : k;
+    double span = g->loc[k1] - g->loc[k], f = span > 0 ? (s - g->loc[k]) / span : 0;
+    f = f < 0 ? 0 : f > 1 ? 1 : f;
+    const pcg_float *a = g->comp + k * ((size_t)g->ncomp + 1), *b = g->comp + k1 * ((size_t)g->ncomp + 1);
+    double al = a[g->ncomp] + (b[g->ncomp] - a[g->ncomp]) * f;
+    for (int q = 0; q < nc; q++) e[q] = (unsigned)((a[q] + (b[q] - a[q]) * f) * al * 65280 + 0.5);
+    e[nc] = (unsigned)(al * 65280 + 0.5);
+}
+
+/* the colour turns around the centre: location 0 at the given angle, growing counterclockwise in user space.
+ * Measured on macOS 26.7.2 and read from CoreGraphics (ripc_DrawShading, RGBA32_shade_conic_RGB):
+ * the function is sampled into a table of n steps, n + 2 = the circle through the farthest corner of the
+ * painted pixels rounded up to 32 (288 to 4096; measured, the sizing code was not followed to the end);
+ * an angle looks up one step ahead; the last two steps before the seam blend from the last colour to the
+ * first; pixels are dithered with the gradient matrix. */
 PCG_EXPORT void PCG(CGContextDrawConicGradient)(pcg_context_ref c, pcg_gradient_ref g, pcg_point center, pcg_float angle) {
     PCG_CALL();
     if (!c || !g || !g->n || c->pdf) return;
@@ -165,23 +184,36 @@ PCG_EXPORT void PCG(CGContextDrawConicGradient)(pcg_context_ref c, pcg_gradient_
     size_t bpp = (size_t)nc + 1;
     uint8_t *px = malloc(w * h * bpp);
     if (!px) return;
+    pcg_point dc = PCG(CGPointApplyAffineTransform)(center, t);
+    double rx = fmax(fabs(dc.x - d.origin.x), fabs(dc.x - d.origin.x - d.size.width));
+    double ry = fmax(fabs(dc.y - d.origin.y), fabs(dc.y - d.origin.y - d.size.height));
+    double circle = ceil(2 * M_PI * hypot(rx, ry)) + 2;
+    int count = circle > 4096 ? 4096 : circle < 288 ? 288 : (((int)circle + 31) & ~31);
+    /* Apple keeps the table with the gradient: a later, smaller drawing uses the larger one it finds */
+    if (count > g->conic_count) g->conic_count = count;
+    int n = g->conic_count - 2;
     pcg_affine inv = PCG(CGAffineTransformInvert)(t);
+    /* device y goes down: the first row made here is the lowest one of the context */
+    long left = (long)d.origin.x, bottom = (long)(d.origin.y + d.size.height) - 1;
     for (size_t y = 0; y < h; y++)
         for (size_t x = 0; x < w; x++) {
-            /* rows of the picture go down, device y goes up in CTM terms */
             pcg_point p = PCG(CGPointApplyAffineTransform)((pcg_point){d.origin.x + x + 0.5, d.origin.y + d.size.height - y - 0.5}, inv);
-            double s = (atan2(p.y - center.y, p.x - center.x) - angle) / (2 * M_PI);
-            s -= floor(s);
-            size_t k = 0;
-            while (k + 1 < g->n && s >= g->loc[k + 1]) k++;
-            size_t k1 = k + 1 < g->n ? k + 1 : k;
-            double span = g->loc[k1] - g->loc[k], f = span > 0 ? (s - g->loc[k]) / span : 0;
-            f = f < 0 ? 0 : f > 1 ? 1 : f;
-            const pcg_float *a = g->comp + k * ((size_t)g->ncomp + 1), *b = g->comp + k1 * ((size_t)g->ncomp + 1);
-            double al = a[g->ncomp] + (b[g->ncomp] - a[g->ncomp]) * f;
+            float turn = (atan2f((float)(p.y - center.y), (float)(p.x - center.x)) - (float)angle) * (float)(1 / (2 * M_PI));
+            turn -= floorf(turn);
+            float pos = turn * n;
+            unsigned e0[4], e1[4], weight;
+            if (pos > n - 2) {
+                conic_entry(g, nc, 1, e0); conic_entry(g, nc, 0, e1);
+                weight = (unsigned)((pos - (n - 2)) * 0.5f * 255 + 0.5f);
+            } else {
+                float at = pos + 0.5f, i = floorf(at);
+                conic_entry(g, nc, (i + 0.5f) / n, e0); conic_entry(g, nc, (ceilf(at) + 0.5f) / n, e1);
+                weight = (unsigned)((at - i) * 255 + 0.5f);
+            }
+            if (weight > 255) weight = 255;
+            unsigned dither = pcg_dither16[((long)h - 1 - (long)y) & 15][x & 15] - 1u;
             uint8_t *o = px + (y * w + x) * bpp;
-            for (int q = 0; q < nc; q++) o[q] = (uint8_t)((a[q] + (b[q] - a[q]) * f) * al * 255 + 0.5);
-            o[nc] = (uint8_t)(al * 255 + 0.5);
+            for (int q = 0; q <= nc; q++) o[q] = (uint8_t)((((e0[q] * (255 - weight) + e1[q] * weight) >> 8) + dither) >> 8);
         }
     pcg_provider_ref prov = PCG(CGDataProviderCreateWithData)(NULL, px, w * h * bpp, NULL);
     pcg_image_ref im = PCG(CGImageCreate)(w, h, 8, 8 * bpp, w * bpp, g->cs, 1 /* premultiplied last */, prov, NULL, false, 0);
