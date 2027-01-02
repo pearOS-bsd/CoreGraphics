@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write what the framework link needs from reexports.tsv, imports.tsv and the names our objects define.
-usage: gen.py libpearCG.a OUTDIR
+usage: gen.py libpearCG.a OUTDIR [more objects ...]
 
 renames.h     our own definitions of functions that are SkyLight's on a Mac step aside (the framework re-exports those)
 SkyLight.tbd  link stub of the re-exported names
@@ -13,7 +13,8 @@ import os, re, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__))
 lib, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
-nm = subprocess.check_output(["nm", "-g", lib], text=True, errors="replace")
+# further objects (the Swift part) define names the stubs step aside for as well
+nm = "".join(subprocess.check_output(["nm", "-g", p], text=True, errors="replace") for p in [lib] + sys.argv[3:])
 ours = set(re.findall(r"^[0-9a-f]+ [TSDC] _(\S+)$", nm, re.M))
 reex = [l.split("\t") for l in open(here + "/reexports.tsv").read().split("\n") if l]
 imports = [l.split("\t") for l in open(here + "/imports.tsv").read().split("\n") if l]
@@ -27,7 +28,12 @@ with open(out + "/SkyLight.tbd", "w") as f:
             "install-name: '/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight'\n"
             "exports:\n  - targets: %s\n    symbols: [ %s ]\n...\n"
             % (targets, targets, ", ".join("'_%s'" % o for _, o, _ in reex)))
-open(out + "/reexport.txt", "w").write("".join("_%s\n" % n for n, o, _ in reex if n == o))
+# and the CGFloat names that moved to libswiftCoreFoundation, which programs still take from CoreGraphics
+swift = open(here + "/swift-reexports.txt").read() if sys.argv[3:] else ""
+open(out + "/swiftCoreFoundation.tbd", "w").write(
+    "--- !tapi-tbd\ntbd-version: 4\ntargets: %s\ninstall-name: '/usr/lib/swift/libswiftCoreFoundation.dylib'\n"
+    "exports:\n  - targets: %s\n    symbols: [ %s ]\n...\n" % (targets, targets, ", ".join("'%s'" % n for n in swift.split())))
+open(out + "/reexport.txt", "w").write("".join("_%s\n" % n for n, o, _ in reex if n == o) + swift)
 open(out + "/alias.txt", "w").write("".join("_%s _%s\n" % (o, n) for n, o, _ in reex if n != o))
 
 reexported = {n for n, _, _ in reex}

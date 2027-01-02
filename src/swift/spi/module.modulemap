@@ -1,0 +1,4 @@
+module _CGRegionSPI {
+  header "CGRegionSPI.h"
+  export *
+}

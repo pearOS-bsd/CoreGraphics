@@ -131,6 +131,23 @@ PCG_EXPORT void PCG(CGPathAddRoundedRect)(pcg_path_ref p, const pcg_affine *m, p
     PCG(CGPathAddCurveToPoint)(p, m, x1 - cw + kx, y0, x1, y0 + ch - ky, x1, y0 + ch);
     PCG(CGPathCloseSubpath)(p);
 }
+/* The curves of an arc from the unit vector (c0, s0) at angle a0, sweep not zero; a1 is the angle the last piece ends at.
+ * Pieces of exactly a quarter turn from the start, the remainder last (measured: arcs of 4.28 and 2 radians end their
+ * first pieces at start + 90 degrees); a quarter piece uses Apple's constant and an exactly rotated unit vector. */
+static void arc_pieces(pcg_path_ref p, const pcg_affine *m, pcg_float x, pcg_float y, pcg_float r, pcg_float c0, pcg_float s0,
+                       pcg_float a0, pcg_float a1, pcg_float sweep) {
+    int nseg = (int)ceil(fabs(sweep) / (M_PI / 2) - 1e-12);
+    if (nseg < 1) nseg = 1;
+    pcg_float sgn = sweep < 0 ? -1 : 1, left = fabs(sweep), done = 0;
+    for (int i = 0; i < nseg; i++) {
+        pcg_float dd = left > M_PI / 2 + 1e-12 ? M_PI / 2 : left, c1, s1, k;
+        bool quarter = fabs(dd - M_PI / 2) < 1e-12;
+        if (quarter) { k = 0.5522847498 * sgn; if (sgn > 0) { c1 = -s0; s1 = c0; } else { c1 = s0; s1 = -c0; } }
+        else { k = 4.0 / 3.0 * tan(sgn * dd / 4); /* exact for untransformed arcs; transformed small arcs differ by about 1e-12 (open) */ pcg_float e = i == nseg - 1 ? a1 : a0 + sgn * (done + dd); c1 = cos(e); s1 = sin(e); }
+        PCG(CGPathAddCurveToPoint)(p, m, x + r * (c0 - k * s0), y + r * (s0 + k * c0), x + r * (c1 + k * s1), y + r * (s1 - k * c1), x + r * c1, y + r * s1);
+        c0 = c1; s0 = s1; left -= dd; done += dd;
+    }
+}
 /* Arc: split into pieces of at most 90 degrees, a cubic each with k = 4/3 tan(d/4).  Sweep rules measured:
  * counter-clockwise adds 2 pi when negative, clockwise subtracts 2 pi when positive, a sweep of a full turn or more
  * is kept (two turns give eight curves), a zero sweep adds only the start point.  The last point uses the given end angle. */
@@ -143,20 +160,7 @@ PCG_EXPORT void PCG(CGPathAddArc)(pcg_path_ref p, const pcg_affine *m, pcg_float
     pcg_point st = {x + r * cos(a0), y + r * sin(a0)};
     if (p->hascur) PCG(CGPathAddLineToPoint)(p, m, st.x, st.y); else PCG(CGPathMoveToPoint)(p, m, st.x, st.y);
     if (sweep == 0) return;
-    /* Pieces of exactly a quarter turn from the start, the remainder last (measured: arcs of 4.28 and 2 radians end their
-     * first pieces at start + 90 degrees); a quarter piece uses Apple's constant and an exactly rotated unit vector. */
-    int nseg = (int)ceil(fabs(sweep) / (M_PI / 2) - 1e-12);
-    if (nseg < 1) nseg = 1;
-    pcg_float sgn = sweep < 0 ? -1 : 1, left = fabs(sweep), done = 0;
-    pcg_float c0 = cos(a0), s0 = sin(a0);
-    for (int i = 0; i < nseg; i++) {
-        pcg_float dd = left > M_PI / 2 + 1e-12 ? M_PI / 2 : left, c1, s1, k;
-        bool quarter = fabs(dd - M_PI / 2) < 1e-12;
-        if (quarter) { k = 0.5522847498 * sgn; if (sgn > 0) { c1 = -s0; s1 = c0; } else { c1 = s0; s1 = -c0; } }
-        else { k = 4.0 / 3.0 * tan(sgn * dd / 4); /* exact for untransformed arcs; transformed small arcs differ by about 1e-12 (open) */ pcg_float e = i == nseg - 1 ? a1 : a0 + sgn * (done + dd); c1 = cos(e); s1 = sin(e); }
-        PCG(CGPathAddCurveToPoint)(p, m, x + r * (c0 - k * s0), y + r * (s0 + k * c0), x + r * (c1 + k * s1), y + r * (s1 - k * c1), x + r * c1, y + r * s1);
-        c0 = c1; s0 = s1; left -= dd; done += dd;
-    }
+    arc_pieces(p, m, x, y, r, cos(a0), sin(a0), a0, a1, sweep);
 }
 PCG_EXPORT void PCG(CGPathAddPath)(pcg_path_ref p, const pcg_affine *m, pcg_path_ref s) {
     PCG_CALL();
@@ -296,14 +300,8 @@ PCG_EXPORT void PCG(CGPathAddArcToPoint)(pcg_path_ref p, const pcg_affine *m, pc
     pcg_float sweep = a1 - a0;
     while (sweep > M_PI) sweep -= 2 * M_PI;
     while (sweep < -M_PI) sweep += 2 * M_PI;
-    int nseg = (int)ceil(fabs(sweep) / (M_PI / 2) - 1e-12); if (nseg < 1) nseg = 1;
-    pcg_float dd = sweep / nseg, k = 4.0 / 3.0 * tan(dd / 4), r = fabs(radius);
-    for (int i = 0; i < nseg; i++) {
-        pcg_float s0 = a0 + i * dd, s1 = a0 + (i + 1) * dd;
-        pcg_point e = i == nseg - 1 ? t2 : (pcg_point){cc.x + r * cos(s1), cc.y + r * sin(s1)};
-        PCG(CGPathAddCurveToPoint)(p, m, cc.x + r * (cos(s0) - k * sin(s0)), cc.y + r * (sin(s0) + k * cos(s0)),
-                                   cc.x + r * (cos(s1) + k * sin(s1)), cc.y + r * (sin(s1) - k * cos(s1)), e.x, e.y);
-    }
+    /* the same pieces as CGPathAddArc, from the first tangent point (measured) */
+    if (sweep != 0) arc_pieces(p, m, cc.x, cc.y, fabs(radius), cos(a0), sin(a0), a0, a0 + sweep, sweep);
 }
 PCG_EXPORT pcg_path_ref PCG(CGPathCreateCopyByTransformingPath)(pcg_path_ref s, const pcg_affine *m) {
     PCG_CALL();
@@ -336,7 +334,7 @@ static bool on_seg(pcg_point a, pcg_point b, pcg_point q) {
 }
 PCG_EXPORT bool PCG(CGPathContainsPoint)(pcg_path_ref p, const pcg_affine *m, pcg_point pt, bool eo) {
     PCG_CALL();
-    if (m) pt = PCG(CGPointApplyAffineTransform)(pt, PCG(CGAffineTransformInvert)(*m));
+    if (m) pt = PCG(CGPointApplyAffineTransform)(pt, *m); /* measured: the matrix applies to the point, as it is */
     int w = 0, crossings = 0; pcg_point cur = {0, 0}, st = {0, 0}; bool open = false, on = false;
 #define SEG(A, B) do { int s_ = wind_seg((A), (B), pt); w += s_; crossings += s_ != 0; on |= on_seg((A), (B), pt); } while (0)
     for (int i = 0, k = 0; i < p->n; i++) {
