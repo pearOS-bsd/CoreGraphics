@@ -73,15 +73,33 @@ $(OUT)/libpearCG_interpose.dylib: $(SRC) $(OUT)/harfbuzz.o $(CLIP) include/pcg.h
 # macOS only: CoreGraphics.framework under Apple's install name (what pearOS loads with DYLD_FRAMEWORK_PATH)
 FW = $(OUT)/fw
 FWDIR = $(OUT)/CoreGraphics.framework
-framework: $(OUT)/libpearCG.a tools/framework/gen.py tools/framework/reexports.tsv tools/framework/imports.tsv
-	python3 tools/framework/gen.py $(OUT)/libpearCG.a $(FW)
+# The Swift part (src/swift): macOS keeps CoreGraphics' Swift overlay inside the framework
+# (needs the macOS 26 SDK; with an older one the framework is built without it)
+SWIFT_TARGET ?= $(shell uname -m)-apple-macosx26.0
+SWIFT_OVERLAY := $(shell v=`xcrun --show-sdk-version 2>/dev/null | cut -d. -f1`; [ "$${v:-0}" -ge 26 ] && echo $(OUT)/swift/overlay.o)
+SWIFTSRC = src/swift/CoreGraphics.swift src/swift/Additions.swift src/swift/Region.swift src/swift/Members.swift src/swift/Math.swift src/swift/Obsolete.swift
+$(OUT)/swift/overlay.o: $(SWIFTSRC) Makefile
+	mkdir -p $(OUT)/swift
+	xcrun swiftc -target $(SWIFT_TARGET) -module-name CoreGraphics -import-underlying-module -enable-library-evolution -I src/swift/spi \
+	  -parse-as-library -wmo -O -module-cache-path $(OUT)/swift/modules -emit-module \
+	  -emit-module-path $(OUT)/swift/CoreGraphics.swiftmodule -emit-object -o $@ $(SWIFTSRC)
+
+# the same programs for Apple's library and ours (tools/swift-diff.sh); built against our module, which has the
+# unpublished names
+$(OUT)/swift/%_test: test/swift/%_test.swift $(OUT)/swift/overlay.o
+	xcrun swiftc -target $(SWIFT_TARGET) -I $(OUT)/swift -I src/swift/spi -module-cache-path $(OUT)/swift/modules $< -framework CoreGraphics -o $@
+
+framework: $(OUT)/libpearCG.a $(SWIFT_OVERLAY) tools/framework/gen.py tools/framework/reexports.tsv tools/framework/imports.tsv
+	python3 tools/framework/gen.py $(OUT)/libpearCG.a $(FW) $(SWIFT_OVERLAY)
 	for f in $(SRC); do $(CC) $(CFLAGS) -D_GNU_SOURCE -include $(FW)/renames.h -Iinclude -Isrc -c $$f -o $(FW)/`basename $$f .c`.o || exit 1; done
 	$(CC) -O1 -c $(FW)/stubs.m -o $(FW)/stubs.o
 	$(CC) -c $(FW)/stubs.S -o $(FW)/stubs_s.o
 	mkdir -p $(FWDIR)/Versions/A/Resources
-	$(CC) -dynamiclib -install_name /System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics \
+	rm -f $(FW)/swift_overlay.o
+	$(if $(SWIFT_OVERLAY),cp $(SWIFT_OVERLAY) $(FW)/swift_overlay.o)
+	$(CC) -dynamiclib -L$(shell xcrun --show-sdk-path)/usr/lib/swift -install_name /System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics \
 	  -compatibility_version 64.0.0 -current_version 2000.0.0 $(FW)/*.o $(OUT)/harfbuzz.o $(CLIP) \
-	  $(CFLIBS) -lobjc $(HBLIBS) $(FW)/SkyLight.tbd -Wl,-reexported_symbols_list,$(FW)/reexport.txt -Wl,-alias_list,$(FW)/alias.txt \
+	  $(CFLIBS) -lobjc $(HBLIBS) $(if $(SWIFT_OVERLAY),$(FW)/swiftCoreFoundation.tbd) $(FW)/SkyLight.tbd -Wl,-reexported_symbols_list,$(FW)/reexport.txt -Wl,-alias_list,$(FW)/alias.txt \
 	  -Wl,-unexported_symbol,_pcg* -Wl,-unexported_symbol,_hb_* -o $(FWDIR)/Versions/A/CoreGraphics
 	ln -sfh A $(FWDIR)/Versions/Current
 	ln -sfh Versions/Current/CoreGraphics $(FWDIR)/CoreGraphics
