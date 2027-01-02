@@ -43,6 +43,7 @@ PCG_EXPORT pcg_float PCG(CGRectGetHeight)(pcg_rect r) { PCG_CALL(); return fabs(
 
 PCG_EXPORT bool PCG(CGRectEqualToRect)(pcg_rect a, pcg_rect b) {
     PCG_CALL();
+    a = PCG(CGRectStandardize)(a); b = PCG(CGRectStandardize)(b); /* measured: (10, -5) wide equals its standard form */
     return a.origin.x == b.origin.x && a.origin.y == b.origin.y && a.size.width == b.size.width && a.size.height == b.size.height;
 }
 PCG_EXPORT pcg_rect PCG(CGRectInset)(pcg_rect r, pcg_float dx, pcg_float dy) {
