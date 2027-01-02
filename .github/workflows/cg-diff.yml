@@ -25,6 +25,9 @@ jobs:
           dyld_info -exports build/CoreGraphics.framework/Versions/A/CoreGraphics > fw-exports.txt
           grep -q "re-export.*_CGSMainConnectionID" fw-exports.txt
           grep -q "_CGRegionCreateWithRect" fw-exports.txt
+      - name: Swift part against Apple's (macOS 26 SDK only)
+        run: |
+          if [ "$(xcrun --show-sdk-version | cut -d. -f1)" -ge 26 ]; then sh tools/swift-diff.sh; else echo "SDK older than 26: skipped"; fi
       - name: Run Apple's
         run: |
           ./build/test_apple all > apple.txt 2> apple.err; cat apple.err

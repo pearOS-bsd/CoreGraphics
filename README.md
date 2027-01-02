@@ -17,6 +17,17 @@ has every name that programs and frameworks of macOS 26.7.2 import (`tools/frame
 `PCG_STUB_TRACE=1` says once that it was called.  **It is not yet a replacement**: Apple's TextEdit, Calculator and
 Preview load it and then stop (see "Round 16" in `docs/development/COREGRAPHICS-PARITY.md`).
 
+### The Swift part (`src/swift`)
+
+macOS 26 keeps the CoreGraphics Swift overlay inside CoreGraphics.framework, and programs import it from there.  With
+the macOS 26 SDK `make framework` builds it in (with an older SDK the framework is built without it): the Apache-2.0
+overlay of Swift 5.3.3 (pristine copy in `upstream/swift-overlay`), the members added since, `CoreGraphics.Region`, and
+the re-export of the `CGFloat` names from `libswiftCoreFoundation`.  All 71 Swift names that programs of macOS 26.7.2
+import are there; of Apple's 966 Swift exports about 330 are not (PDF object types, tone mapping, adaptive bitmap
+contexts, rendering buffer providers, some property descriptors).  `sh tools/swift-diff.sh` runs the programs of
+`test/swift` against Apple's library and ours and fails on a difference (the only one left out: the last printed digit
+of dashes cut on curves).  A `CGRegion` holds 32 bit pixels, so `Region.infinite.cgRegion` stops at that range.
+
 ## Differential gate
 
 CI compares Apple's answers with ours and fails on any differing line that `tools/known-<arch>.txt` does not list
